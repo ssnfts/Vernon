@@ -135,7 +135,7 @@ pub fn track_bar(app: &mut VernonApp, ctx: &egui::Context) {
 /// X, Y and Z fields: editable transform values (spec 3.11) when a
 /// transform tool is active and something is selected, else the cursor
 /// readout (greyed when the pointer is outside the viewports).
-fn typein_fields(app: &mut VernonApp, ui: &mut egui::Ui, mode: Mode) {
+pub(super) fn typein_fields(app: &mut VernonApp, ui: &mut egui::Ui, mode: Mode) {
     let axes = [("X", theme::AXIS_X), ("Y", theme::AXIS_Y), ("Z", theme::AXIS_Z)];
     match (app.typein_channel(), app.st.primary_xform()) {
         (Some(ch), Some(x)) => {
@@ -317,40 +317,7 @@ pub fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                 });
                 ui.separator();
                 // Playback.
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 1.0;
-                        let b = |ui: &mut egui::Ui, i: Icon, tip: &str| icons::button_sized(ui, i, false, tip, 20.0).clicked();
-                        if b(ui, Icon::ToStart, "Go to start (Home)") {
-                            app.do_action(Action::GoStart, ctx);
-                        }
-                        if b(ui, Icon::PrevFrame, "Previous frame (,)") {
-                            app.do_action(Action::PrevFrame, ctx);
-                        }
-                        let play_icon = if app.play.playing { Icon::Pause } else { Icon::Play };
-                        if icons::button_sized(ui, play_icon, app.play.playing, "Play / stop (/)", 20.0).clicked() {
-                            app.do_action(Action::Play, ctx);
-                        }
-                        if b(ui, Icon::NextFrame, "Next frame (.)") {
-                            app.do_action(Action::NextFrame, ctx);
-                        }
-                        if b(ui, Icon::ToEnd, "Go to end (End)") {
-                            app.do_action(Action::GoEnd, ctx);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        let mut f = app.play.frame;
-                        let r = ui.add(
-                            egui::DragValue::new(&mut f)
-                                .range(app.time.start..=app.time.end)
-                                .speed(0.5),
-                        );
-                        if r.changed() {
-                            app.play.set_frame(&app.time, f, app.now);
-                        }
-                        ui.label(RichText::new(format!("{} fps", app.time.fps)).small().color(theme::TEXT_DIM));
-                    });
-                });
+                ui.vertical(|ui| playback(app, ui, ctx));
                 ui.separator();
                 // Navigation buttons for the active viewport.
                 ui.vertical(|ui| {
@@ -378,4 +345,41 @@ pub fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                 });
             });
         });
+}
+
+/// Go to start, previous frame, play / stop, next frame, go to end, and
+/// the frame number.
+pub(super) fn playback(app: &mut VernonApp, ui: &mut egui::Ui, ctx: &egui::Context) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 1.0;
+        let b = |ui: &mut egui::Ui, i: Icon, tip: &str| icons::button_sized(ui, i, false, tip, 20.0).clicked();
+        if b(ui, Icon::ToStart, "Go to start (Home)") {
+            app.do_action(Action::GoStart, ctx);
+        }
+        if b(ui, Icon::PrevFrame, "Previous frame (,)") {
+            app.do_action(Action::PrevFrame, ctx);
+        }
+        let play_icon = if app.play.playing { Icon::Pause } else { Icon::Play };
+        if icons::button_sized(ui, play_icon, app.play.playing, "Play / stop (/)", 20.0).clicked() {
+            app.do_action(Action::Play, ctx);
+        }
+        if b(ui, Icon::NextFrame, "Next frame (.)") {
+            app.do_action(Action::NextFrame, ctx);
+        }
+        if b(ui, Icon::ToEnd, "Go to end (End)") {
+            app.do_action(Action::GoEnd, ctx);
+        }
+    });
+    ui.horizontal(|ui| {
+        let mut f = app.play.frame;
+        let r = ui.add(
+            egui::DragValue::new(&mut f)
+                .range(app.time.start..=app.time.end)
+                .speed(0.5),
+        );
+        if r.changed() {
+            app.play.set_frame(&app.time, f, app.now);
+        }
+        ui.label(RichText::new(format!("{} fps", app.time.fps)).small().color(theme::TEXT_DIM));
+    });
 }

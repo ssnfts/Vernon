@@ -32,89 +32,101 @@ pub fn menu_bar(app: &mut VernonApp, ctx: &egui::Context) {
             egui::MenuBar::new().ui(ui, |ui| {
                 ui.label(RichText::new("◆ Vernon").strong().color(theme::ACCENT));
                 ui.add_space(6.0);
-                ui.menu_button("File", |ui| file_menu(app, ui));
-                ui.menu_button("Edit", |ui| edit_menu(app, ui, ctx));
-                ui.menu_button("Create", |ui| {
-                    for stage in Stage::ALL {
-                        let types: Vec<(String, String, String)> = app
-                            .st
-                            .registry
-                            .by_stage(stage)
-                            .into_iter()
-                            .map(|i| (i.id.clone(), i.label.clone(), i.help.clone()))
-                            .collect();
-                        ui.menu_button(stage.label(), |ui| {
-                            for (id, label, help) in types {
-                                if ui.button(label).on_hover_text(help).clicked() {
-                                    app.create(&id);
-                                }
-                            }
-                        });
+                menus(app, ui, ctx);
+            });
+        });
+}
+
+/// File, Edit, Create, Modifiers, Pipeline, Views and Help: the menu bar of
+/// the classic layout and the header menu of the aerospace one.
+pub(super) fn menus(app: &mut VernonApp, ui: &mut Ui, ctx: &egui::Context) {
+    ui.menu_button("File", |ui| file_menu(app, ui));
+    ui.menu_button("Edit", |ui| edit_menu(app, ui, ctx));
+    ui.menu_button("Create", |ui| {
+        for stage in Stage::ALL {
+            let types: Vec<(String, String, String)> = app
+                .st
+                .registry
+                .by_stage(stage)
+                .into_iter()
+                .map(|i| (i.id.clone(), i.label.clone(), i.help.clone()))
+                .collect();
+            ui.menu_button(stage.label(), |ui| {
+                for (id, label, help) in types {
+                    if ui.button(label).on_hover_text(help).clicked() {
+                        app.create(&id);
                     }
-                });
-                ui.menu_button("Modifiers", |ui| {
-                    let enabled = app.st.primary().is_some();
-                    if !enabled {
-                        ui.label(RichText::new("Select an object first").color(theme::TEXT_DIM));
-                    }
-                    for stage in Stage::ALL {
-                        let types = modifier_types(app, stage);
-                        if types.is_empty() {
-                            continue;
+                }
+            });
+        }
+    });
+    ui.menu_button("Modifiers", |ui| {
+        let enabled = app.st.primary().is_some();
+        if !enabled {
+            ui.label(RichText::new("Select an object first").color(theme::TEXT_DIM));
+        }
+        for stage in Stage::ALL {
+            let types = modifier_types(app, stage);
+            if types.is_empty() {
+                continue;
+            }
+            ui.add_enabled_ui(enabled, |ui| {
+                ui.menu_button(stage.label(), |ui| {
+                    for (id, label, help) in types {
+                        if ui.button(label).on_hover_text(help).clicked() {
+                            app.add_modifier(&id);
                         }
-                        ui.add_enabled_ui(enabled, |ui| {
-                            ui.menu_button(stage.label(), |ui| {
-                                for (id, label, help) in types {
-                                    if ui.button(label).on_hover_text(help).clicked() {
-                                        app.add_modifier(&id);
-                                    }
-                                }
-                            });
-                        });
-                    }
-                });
-                ui.menu_button("Pipeline", |ui| {
-                    if ui.button("Cook All").clicked() {
-                        app.run_command("cook");
-                    }
-                    if ui.button("Replace Scene with Demo").clicked() {
-                        app.replace_with_demo();
-                    }
-                    if ui.button("Add Demo Copy").clicked() {
-                        if let Err(e) = app.st.build_demo_pipeline() {
-                            app.st.error_text(e);
-                        }
-                        app.vp.request_fit();
-                    }
-                    ui.separator();
-                    ui.checkbox(&mut app.show.gates, "Gate Dashboard");
-                    ui.checkbox(&mut app.show.report, "Report Viewer");
-                    if ui.add(Button::new("Agent Chat").shortcut_text(shortcut_for(Action::AgentChat))).clicked() {
-                        app.show.agent ^= true;
-                    }
-                    if ui.add(Button::new("Node Editor").shortcut_text(shortcut_for(Action::NodeEditor))).clicked() {
-                        app.show.node_editor ^= true;
-                    }
-                });
-                ui.menu_button("Views", |ui| views_menu(app, ui, ctx));
-                ui.menu_button("Help", |ui| {
-                    if ui.button("Keyboard Shortcuts").clicked() {
-                        app.show.shortcuts = true;
-                    }
-                    if ui.button("Clean-Room Notice").clicked() {
-                        app.show.clean_room = true;
-                    }
-                    if ui.button("Listener Commands").clicked() {
-                        app.tab = PanelTab::Utilities;
-                        app.utility = Some(Utility::Listener);
-                    }
-                    ui.separator();
-                    if ui.button("About Vernon").clicked() {
-                        app.show.about = true;
                     }
                 });
             });
-        });
+        }
+    });
+    ui.menu_button("Pipeline", |ui| {
+        if ui.button("Cook All").clicked() {
+            app.run_command("cook");
+        }
+        if ui.button("Replace Scene with Demo").clicked() {
+            app.replace_with_demo();
+        }
+        if ui.button("Add Demo Copy").clicked() {
+            if let Err(e) = app.st.build_demo_pipeline() {
+                app.st.error_text(e);
+            }
+            app.vp.request_fit();
+        }
+        ui.separator();
+        ui.checkbox(&mut app.show.gates, "Gate Dashboard");
+        ui.checkbox(&mut app.show.report, "Report Viewer");
+        if ui.add(Button::new("Agent Chat").shortcut_text(shortcut_for(Action::AgentChat))).clicked() {
+            app.do_action(Action::AgentChat, ctx);
+        }
+        if ui.add(Button::new("Node Editor").shortcut_text(shortcut_for(Action::NodeEditor))).clicked() {
+            app.do_action(Action::NodeEditor, ctx);
+        }
+    });
+    ui.menu_button("Views", |ui| views_menu(app, ui, ctx));
+    ui.menu_button("Help", |ui| {
+        if ui.button("Keyboard Shortcuts").clicked() {
+            app.show.shortcuts = true;
+        }
+        if ui.button("Clean-Room Notice").clicked() {
+            app.show.clean_room = true;
+        }
+        if ui.add(Button::new("Command Palette").shortcut_text(shortcut_for(Action::CommandPalette))).clicked() {
+            app.do_action(Action::CommandPalette, ctx);
+        }
+        if ui.button("Listener Commands").clicked() {
+            app.tab = PanelTab::Utilities;
+            app.utility = Some(Utility::Listener);
+            if app.shell.aerospace() {
+                app.shell.show_tab(super::shell::RightTab::Inspector);
+            }
+        }
+        ui.separator();
+        if ui.button("About Vernon").clicked() {
+            app.show.about = true;
+        }
+    });
 }
 
 fn file_menu(app: &mut VernonApp, ui: &mut Ui) {
@@ -219,9 +231,34 @@ fn views_menu(app: &mut VernonApp, ui: &mut Ui, ctx: &egui::Context) {
     ui.radio_value(&mut app.vp.orbit, OrbitMode::Turntable, "Turntable (keeps Z up)");
     ui.radio_value(&mut app.vp.orbit, OrbitMode::Arcball, "Trackball");
     ui.separator();
-    ui.checkbox(&mut app.ribbon_open, "Show Ribbon");
+    if app.shell.aerospace() {
+        for (text, a) in [
+            ("Inspector / AI Panel", Action::ToggleRightPanel),
+            ("Expand Workspace", Action::ExpandWorkspace),
+        ] {
+            if item(ui, text, Some(a)) {
+                app.do_action(a, ctx);
+            }
+        }
+        if ui.button("Scene Explorer").clicked() {
+            app.shell.toggle_explorer();
+        }
+        if ui.button("Navigation Rail").clicked() {
+            app.shell.toggle_rail();
+        }
+    } else {
+        ui.checkbox(&mut app.ribbon_open, "Show Ribbon");
+    }
     if ui.button("Reset Viewport Layout").clicked() {
         app.vp.layout.reset();
+    }
+    ui.separator();
+    ui.label(RichText::new("Workspace layout").small().color(theme::TEXT_DIM));
+    let mut w = app.shell.workspace;
+    ui.radio_value(&mut w, super::shell::Workspace::Aerospace, "Aerospace");
+    ui.radio_value(&mut w, super::shell::Workspace::Legacy, "Classic");
+    if w != app.shell.workspace {
+        super::shell::set_workspace(app, w);
     }
 }
 

@@ -18,24 +18,32 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
         .width_range(250.0..=560.0)
         .show(ctx, |ui| {
             ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
-                for tab in PanelTab::ALL {
-                    if ui.selectable_label(app.tab == tab, RichText::new(tab.label()).size(12.0)).clicked() {
-                        app.tab = tab;
-                    }
-                }
-            });
-            ui.separator();
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match app.tab {
-                PanelTab::Create => create_tab(app, ui),
-                PanelTab::Modify => modify_tab(app, ui),
-                PanelTab::Hierarchy => hierarchy_tab(app, ui),
-                PanelTab::Motion => motion_tab(app, ui),
-                PanelTab::Display => display_tab(app, ui),
-                PanelTab::Utilities => utilities_tab(app, ui),
-            });
+            body(app, ui, false);
         });
+}
+
+/// The panel's tab strip and the selected tab. The classic layout names the
+/// tabs Create / Modify / Hierarchy / Motion / Display / Utilities; the
+/// aerospace Inspector uses [`PanelTab::shell_label`] for the same tabs.
+pub fn body(app: &mut VernonApp, ui: &mut Ui, inspector: bool) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(2.0, 2.0);
+        for tab in PanelTab::ALL {
+            let label = if inspector { tab.shell_label() } else { tab.label() };
+            if ui.selectable_label(app.tab == tab, RichText::new(label).size(12.0)).clicked() {
+                app.tab = tab;
+            }
+        }
+    });
+    ui.separator();
+    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match app.tab {
+        PanelTab::Create => create_tab(app, ui),
+        PanelTab::Modify => modify_tab(app, ui),
+        PanelTab::Hierarchy => hierarchy_tab(app, ui),
+        PanelTab::Motion => motion_tab(app, ui),
+        PanelTab::Display => display_tab(app, ui),
+        PanelTab::Utilities => utilities_tab(app, ui),
+    });
 }
 
 fn rollout(ui: &mut Ui, title: &str, open: bool, body: impl FnOnce(&mut Ui)) {
@@ -792,7 +800,7 @@ fn report_export_path(app: &VernonApp) -> std::path::PathBuf {
     }
 }
 
-fn units_and_checks(app: &mut VernonApp, ui: &mut Ui) {
+pub fn units_and_checks(app: &mut VernonApp, ui: &mut Ui) {
     rollout(ui, "Units", true, |ui| {
         egui::Grid::new("units").num_columns(2).show(ui, |ui| {
             for (k, v) in [
@@ -830,7 +838,7 @@ fn units_and_checks(app: &mut VernonApp, ui: &mut Ui) {
     });
 }
 
-fn external_tools(app: &mut VernonApp, ui: &mut Ui) {
+pub fn external_tools(app: &mut VernonApp, ui: &mut Ui) {
     let tools = app.st.external_tools();
     if tools.is_empty() {
         ui.label(RichText::new("No node in this scene runs an external program.").color(theme::TEXT_DIM));
