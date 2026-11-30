@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7",
+  "source_fingerprint": "9999c98f3bf8fc5fd62dbc7faa9e45f7cf9e34d8f6519d353248c0f9d5ecc8d3",
+  "binary": "target/debug/vernon-bench.exe",
+  "binary_sha256": "631b19b91b997e4551a8383ccac5f67934c20db3d195e70215ebc7b6720a261c",
+  "profile": "dev",
+  "repetitions": 1,
+  "kind": "exploratory kernel baseline; not UI or paired acceptance",
+  "started_utc": "2026-11-30T10:07:18.5326959Z",
+  "finished_utc": "2026-11-30T10:11:09.4696075Z",
+  "status": "completed",
+  "samples": [
+    {
+      "case": "icp",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 10082,
+        "case": "icp",
+        "peak_mb": 22.33203125,
+        "size": 10000,
+        "wall_s": 0.1444285
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/icp-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/icp-10000.stderr.log"
+    },
+    {
+      "case": "icp",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 100352,
+        "case": "icp",
+        "peak_mb": 80.84375,
+        "size": 100000,
+        "wall_s": 0.5313455
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/icp-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/icp-100000.stderr.log"
+    },
+    {
+      "case": "deviation",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 10082,
+        "case": "deviation",
+        "peak_mb": 19.0625,
+        "size": 10000,
+        "wall_s": 0.0549903
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/deviation-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/deviation-10000.stderr.log"
+    },
+    {
+      "case": "deviation",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 100352,
+        "case": "deviation",
+        "peak_mb": 80.69921875,
+        "size": 100000,
+        "wall_s": 0.354152
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/deviation-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/deviation-100000.stderr.log"
+    },
+    {
+      "case": "decimate",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 9800,
+        "case": "decimate",
+        "peak_mb": 19.07421875,
+        "size": 10000,
+        "wall_s": 0.0732432
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/decimate-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/decimate-10000.stderr.log"
+    },
+    {
+      "case": "decimate",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 99224,
+        "case": "decimate",
+        "peak_mb": 57.57421875,
+        "size": 100000,
+        "wall_s": 0.5156192
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/decimate-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/decimate-100000.stderr.log"
+    },
+    {
+      "case": "flatten",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 10082,
+        "case": "flatten",
+        "peak_mb": 31.03515625,
+        "size": 10000,
+        "wall_s": 2.9519731
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/flatten-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/flatten-10000.stderr.log"
+    },
+    {
+      "case": "flatten",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 100352,
+        "case": "flatten",
+        "peak_mb": 205.24609375,
+        "size": 100000,
+        "wall_s": 180.2570718
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/flatten-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/flatten-100000.stderr.log"
+    },
+    {
+      "case": "quad_remesh",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 9800,
+        "case": "quad_remesh",
+        "peak_mb": 61.68359375,
+        "size": 10000,
+        "wall_s": 3.0890525
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/quad_remesh-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/quad_remesh-10000.stderr.log"
+    },
+    {
+      "case": "quad_remesh",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 99224,
+        "case": "quad_remesh",
+        "peak_mb": 147.9296875,
+        "size": 100000,
+        "wall_s": 8.3301931
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/quad_remesh-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/quad_remesh-100000.stderr.log"
+    },
+    {
+      "case": "fea_solve",
+      "requested_size": 10000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 12960,
+        "case": "fea_solve",
+        "peak_mb": 34.4921875,
+        "size": 10000,
+        "wall_s": 2.80726
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/fea_solve-10000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/fea_solve-10000.stderr.log"
+    },
+    {
+      "case": "fea_solve",
+      "requested_size": 100000,
+      "exit_code": 0,
+      "timed_out": false,
+      "measurement": {
+        "actual": 103680,
+        "case": "fea_solve",
+        "peak_mb": 196.21484375,
+        "size": 100000,
+        "wall_s": 26.4057731
+      },
+      "stdout": "scratch/continuation/redesign-gate0-performance/fea_solve-100000.stdout.log",
+      "stderr": "scratch/continuation/redesign-gate0-performance/fea_solve-100000.stderr.log"
+    }
+  ]
+}

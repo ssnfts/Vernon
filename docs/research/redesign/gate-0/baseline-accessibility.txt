@@ -1,0 +1,235 @@
+Window: "Untitled * - Vernon", App: vernon.exe.
+	0 window Untitled * - Vernon Secondary Actions: Raise
+		1 title bar (settable, string) Value: Untitled * - Vernon
+			2 menu bar System ID: MenuBar
+				3 menu item System
+			4 button Minimize
+			5 button Maximize
+			6 button Close
+		7 text ◆ Vernon
+		8 button File
+		9 button Edit
+		10 button Create
+		11 button Modifiers
+		12 button Pipeline
+		13 button Views
+		14 button Help
+		15 custom
+		16 custom (disabled)
+		17 custom
+		18 custom
+		19 custom
+		20 custom
+		21 custom
+		22 custom
+		23 text mm
+		24 custom
+		25 custom
+		26 custom
+		27 button ✔ Pipeline PASS
+		28 button ▴ Ribbon
+		29 button Geometry
+		30 button 1 Capture
+		31 button 2 Clean / Align
+		32 button 3 Mesh → Surface
+		33 button 4 Split / Print
+		34 button 5 Airflow (CFD)
+		35 button 6 Structure (FEA)
+		36 button 7 Solar / Heat
+		37 button 7b Flatten
+		38 button 8 Performance
+		39 button AI Parts from Image
+		40 button Select AI Part
+		41 button Attribute Create
+		42 button Box
+		43 button Car Panel
+		44 button Delete
+		45 button File Read
+		46 button File Write
+		47 button Fuse
+		48 button Grid
+		49 button Group
+		50 button Measure
+		51 button Merge
+		52 button Mirror
+		53 button Add Noise
+		54 button Normals
+		55 button Reverse
+		56 button Sphere
+		57 button Subdivide
+		58 button Transform
+		59 button Triangulate
+		60 button Tube
+		61 text field (edit) (settable, string) Description: add box | cook | select <name>
+		62 text viewport renderer: GPU (Vulkan, 4x MSAA): NVIDIA GeForce RTX 4090 Laptop GPU
+		63 text 1 Object Selected: surface_deviation
+		64 text Click or drag to select objects (Ctrl adds, Alt removes)
+		65 button Abs
+		66 text X
+		67 text 0.00
+		68 text Y
+		69 text 0.00
+		70 text Z
+		71 text 0.00
+		72 text Grid = 100 mm
+		73 custom
+		74 custom
+		75 custom
+		76 custom
+		77 custom
+		78 spinner (settable, float) Value: 0
+		79 text 30 fps
+		80 custom
+		81 custom
+		82 custom
+		83 custom
+		84 custom
+		85 button <
+		86 custom
+		87 button >
+		88 text Scene Explorer
+		89 text 10
+		90 text field (edit) (settable, string) Description: Find by name…
+		91 text Sort
+		92 button Name
+		93 button Stage
+		94 button Last run
+		95 custom
+		96 custom
+		97 custom
+		98 button panel_measure
+		99 text ○
+		100 text 41 s
+		101 text Geometry
+		102 custom
+		103 custom
+		104 custom
+		105 button scan_quality
+		106 text ○
+		107 text 41 s
+		108 text 1 Capture
+		109 custom
+		110 custom
+		111 custom
+		112 button scan_gate
+		113 text ✔
+		114 text 41 s
+		115 text 2 Clean / Align
+		116 custom
+		117 custom
+		118 custom
+		119 button surface_deviation
+		120 text ✔
+		121 text 41 s
+		122 text 3 Mesh → Surface
+		123 custom
+		124 custom
+		125 custom
+		126 button package_3mf
+		127 text ✔
+		128 text 41 s
+		129 text 4 Split / Print
+		130 custom
+		131 custom
+		132 custom
+		133 button frontal_area
+		134 text ○
+		135 text 41 s
+		136 text 5 Airflow (CFD)
+		137 custom
+		138 custom
+		139 custom
+		140 button fea_deck
+		141 text ○
+		142 text 41 s
+		143 text 6 Structure (FEA)
+		144 custom
+		145 custom
+		146 custom
+		147 button hdt_check
+		148 text ✔
+		149 text 41 s
+		150 text 7 Solar / Heat
+		151 custom
+		152 custom
+		153 custom
+		154 button flatten_strain
+		155 text ✔
+		156 text 41 s
+		157 text 7b Flatten
+		158 custom
+		159 custom
+		160 custom
+		161 button top_speed
+		162 text ○
+		163 text 41 s
+		164 text 8 Performance
+		165 custom
+		166 button Create
+		167 button Modify
+		168 button Hierarchy
+		169 button Motion
+		170 button Display
+		171 button Utilities
+		172 text Stage
+		173 combo box
+		174 button Object Type
+		175 button AI Parts from Image
+		176 button Select AI Part
+		177 button Attribute Create
+		178 button Box
+		179 button Car Panel
+		180 button Delete
+		181 button File Read
+		182 button File Write
+		183 button Fuse
+		184 button Grid
+		185 button Group
+		186 button Measure
+		187 button Merge
+		188 button Mirror
+		189 button Add Noise
+		190 button Normals
+		191 button Reverse
+		192 button Sphere
+		193 button Subdivide
+		194 button Transform
+		195 button Triangulate
+		196 button Tube
+		197 button Name and Colour
+		198 text field (edit) (settable, string) Value: surface_deviation
+		199 button
+		200 button Parameters
+		201 text Tolerance
+		202 spinner (settable, float) Value: 0.5
+		203 text Samples
+		204 spinner (settable, float) Value: 20000
+		205 text Gate percentile
+		206 spinner (settable, float) Value: 95
+		207 text Colour map
+		208 combo box
+		209 text Seed
+		210 spinner (settable, float) Value: 1
+		211 custom
+		212 custom
+		213 button [ View ]
+		214 button [ Top ]
+		215 button [ Shaded ]
+		216 custom
+		217 button [ View ]
+		218 button [ Front ]
+		219 button [ Shaded ]
+		220 custom
+		221 button [ View ]
+		222 button [ Left ]
+		223 button [ Shaded ]
+		224 custom
+		225 button [ View ]
+		226 button [ Perspective ]
+		227 button [ Shaded ]
+		228 custom
+		229 custom
+
+Document text: ```
+surface_deviation
+```
