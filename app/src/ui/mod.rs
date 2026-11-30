@@ -3,6 +3,8 @@
 
 mod agent_chat;
 mod bottom;
+mod compare; // redesign-wire: C
+mod export; // redesign-wire: C
 mod explorer;
 pub mod icons;
 mod node_editor;
@@ -593,6 +595,7 @@ impl VernonApp {
                 ctx.request_repaint();
             }
             Action::FindInExplorer => self.focus_explorer_filter = true,
+            a @ (Action::ShadeShaded | Action::ShadeWire | Action::ShadeColor | Action::ShadeDiagnostic | Action::FrameSelection) => viewports::view_action(self, a), // redesign-wire: C
             Action::ToggleGeometry => {
                 let (n, hidden) = self.st.toggle_geometry_hidden();
                 self.st.info_text(format!("{n} geometry object(s) {}", if hidden { "hidden" } else { "shown" }));
@@ -777,6 +780,8 @@ impl eframe::App for VernonApp {
         agent_chat::show(self, ctx);
         panel::show(self, ctx);
         viewports::show(self, ctx);
+        compare::show(self, ctx); // redesign-wire: C
+        export::show(self, ctx); // redesign-wire: C
         node_editor::show(self, ctx);
         windows::show(self, ctx);
         bottom::typein_window(self, ctx);

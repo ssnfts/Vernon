@@ -1,6 +1,7 @@
-//! Quad viewports: tiles, splitters, label menus, view cube, home
-//! grid, navigation (MMB pan, Alt+MMB orbit, wheel zoom) and the
-//! Select/Move/Rotate/Scale tools.
+//! Viewports: one view by default or the quad layout, splitters, label
+//! menus, view cube, home grid, navigation (MMB pan, Alt+MMB orbit, wheel
+//! zoom), the Select/Move/Rotate/Scale tools, the display modes on keys 1-4,
+//! F to frame the selection and the contextual toolbar over the active view.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,10 +16,12 @@ use vernon_graph::{NodeId, ParamValue};
 
 use super::icons::{self, Icon};
 use super::{Tool, VernonApp};
+use crate::hotkeys::{self, Action};
 use crate::state::AppState;
 use crate::theme;
 use crate::viewport::camera::{Camera, OrbitMode, ViewKind};
 use crate::viewport::grid::{self, GridSettings};
+pub use crate::viewport::layout::Layout;
 use crate::viewport::layout::QuadLayout;
 use crate::viewport::gizmo;
 use crate::viewport::mesh::{self, ColorBy, RenderMesh};
@@ -141,6 +144,12 @@ pub struct Viewports {
     pub cursor_world: Option<DVec3>,
     /// Grid square size in the active tile, for the status bar.
     pub grid_readout: f64,
+    /// Show the contextual toolbar over the active view.
+    pub toolbar: bool,
+    /// Side-by-side comparison of two nodes' geometry.
+    pub compare: super::compare::CompareState,
+    /// The export dialog.
+    pub export: super::export::ExportState,
     meshes: HashMap<NodeId, CachedMesh>,
     drag: Option<Drag>,
     fit_pending: bool,
@@ -150,7 +159,11 @@ impl Default for Viewports {
     fn default() -> Self {
         Self {
             tiles: DEFAULT_KINDS.map(Tile::new),
-            layout: QuadLayout::default(),
+            // One view (the perspective tile) by default; Quad is a toggle.
+            layout: QuadLayout {
+                maximized: true,
+                ..QuadLayout::default()
+            },
             grid: GridSettings::default(),
             show_grid: true,
             show_gizmo: true,
@@ -163,6 +176,9 @@ impl Default for Viewports {
             orbit: OrbitMode::Turntable,
             cursor_world: None,
             grid_readout: 10.0,
+            toolbar: true,
+            compare: Default::default(),
+            export: Default::default(),
             meshes: HashMap::new(),
             drag: None,
             fit_pending: false,
@@ -173,6 +189,34 @@ impl Default for Viewports {
 impl Viewports {
     pub fn request_fit(&mut self) {
         self.fit_pending = true;
+    }
+
+    /// Single view (the active tile fills the canvas) or the four-view quad.
+    /// Cameras, splitters and view history are kept either way.
+    pub fn set_layout(&mut self, layout: Layout) {
+        self.layout.set_mode(layout);
+    }
+
+    pub fn layout_mode(&self) -> Layout {
+        self.layout.mode()
+    }
+
+    /// F: frame the selection (everything when nothing is selected) in the
+    /// active view, as a view-history step.
+    pub fn frame_selection(&mut self, st: &AppState) {
+        let i = self.layout.active.min(3);
+        let from = self.tiles[i].cam;
+        self.zoom_extents(st, Some(i), true);
+        self.transition(i, from);
+    }
+
+    /// The display mesh already built for `geo` in `color_by`, if any object
+    /// shows it (so other views reuse it instead of building their own).
+    pub fn cached_mesh(&self, geo: &Arc<Geometry>, color_by: ColorBy) -> Option<Arc<RenderMesh>> {
+        self.meshes
+            .values()
+            .find(|c| Arc::ptr_eq(&c.geo, geo) && c.color_by == color_by)
+            .map(|c| c.mesh.clone())
     }
 
     /// Frame the scene after the first object appears.
@@ -377,6 +421,161 @@ impl Viewports {
             });
         }
         out
+    }
+}
+
+/// Display modes on keys 1-4. Shading is per view; the colour source is
+/// shared by all views (it decides which display meshes are built).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShadeMode {
+    /// Lit surfaces in each object's own colour.
+    Shaded,
+    Wireframe,
+    /// Surfaces coloured by a colour (`Cd`) or temperature (`temp_c`) attribute.
+    Attribute,
+    /// Surfaces coloured by deviation (`dist`, mm) with the legend.
+    Diagnostic,
+}
+
+impl ShadeMode {
+    pub const ALL: [ShadeMode; 4] = [ShadeMode::Shaded, ShadeMode::Wireframe, ShadeMode::Attribute, ShadeMode::Diagnostic];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ShadeMode::Shaded => "Shaded",
+            ShadeMode::Wireframe => "Wireframe",
+            ShadeMode::Attribute => "Colour by attribute",
+            ShadeMode::Diagnostic => "Deviation",
+        }
+    }
+
+    /// Short label for the toolbar.
+    pub fn short(self) -> &'static str {
+        match self {
+            ShadeMode::Shaded => "Shaded",
+            ShadeMode::Wireframe => "Wire",
+            ShadeMode::Attribute => "Attribute",
+            ShadeMode::Diagnostic => "Deviation",
+        }
+    }
+
+    pub fn help(self) -> &'static str {
+        match self {
+            ShadeMode::Shaded => "Lit surfaces in each object's own colour",
+            ShadeMode::Wireframe => "Triangle edges only; the colour source is kept",
+            ShadeMode::Attribute => "Colour from the Cd (colour) or temp_c (temperature) attribute; press again to switch between them",
+            ShadeMode::Diagnostic => "Colour from the dist (deviation, mm) attribute, with its range in the legend",
+        }
+    }
+
+    pub fn action(self) -> Action {
+        match self {
+            ShadeMode::Shaded => Action::ShadeShaded,
+            ShadeMode::Wireframe => Action::ShadeWire,
+            ShadeMode::Attribute => Action::ShadeColor,
+            ShadeMode::Diagnostic => Action::ShadeDiagnostic,
+        }
+    }
+
+    /// The mode a view is in.
+    pub fn of(shading: Shading, color_by: ColorBy) -> Self {
+        match (shading, color_by) {
+            (Shading::Wireframe, _) => ShadeMode::Wireframe,
+            (_, ColorBy::Object) => ShadeMode::Shaded,
+            (_, ColorBy::Dist) => ShadeMode::Diagnostic,
+            (_, ColorBy::Cd | ColorBy::TempC) => ShadeMode::Attribute,
+        }
+    }
+}
+
+/// Colour attributes key 3 steps through.
+const ATTRIBUTE_COLOURS: [ColorBy; 2] = [ColorBy::Cd, ColorBy::TempC];
+
+/// Key 3: the attribute colouring after `current` among those some shown
+/// object carries (`have`, in [`ATTRIBUTE_COLOURS`] order). `None` when no
+/// shown object carries one.
+fn next_attribute(current: ColorBy, have: &[ColorBy]) -> Option<ColorBy> {
+    let at = have.iter().position(|c| *c == current);
+    match at {
+        Some(k) => Some(have[(k + 1) % have.len()]),
+        None => have.first().copied(),
+    }
+}
+
+/// Keys 1-4 and F (dispatched from the keymap).
+pub fn view_action(app: &mut VernonApp, a: Action) {
+    match a {
+        Action::ShadeShaded => set_shade(app, ShadeMode::Shaded),
+        Action::ShadeWire => set_shade(app, ShadeMode::Wireframe),
+        Action::ShadeColor => set_shade(app, ShadeMode::Attribute),
+        Action::ShadeDiagnostic => set_shade(app, ShadeMode::Diagnostic),
+        Action::FrameSelection => app.vp.frame_selection(&app.st),
+        _ => {}
+    }
+}
+
+/// Switch the active view to display mode `mode`. A colour mode no shown
+/// object can use is still selected (objects keep their own colour) and the
+/// log says why nothing changed colour.
+pub fn set_shade(app: &mut VernonApp, mode: ShadeMode) {
+    let i = app.vp.layout.active.min(3);
+    let shown: Vec<Arc<Geometry>> = app
+        .st
+        .objects()
+        .into_iter()
+        .filter(|o| !app.st.is_hidden(*o))
+        .filter_map(|o| app.st.geometry(app.st.display_node(o)))
+        .collect();
+    let carried = |c: ColorBy| shown.iter().any(|g| mesh::carries(g, c));
+    let t = &mut app.vp.tiles[i];
+    match mode {
+        ShadeMode::Shaded => {
+            t.shading = Shading::Shaded;
+            app.color_by = ColorBy::Object;
+        }
+        ShadeMode::Wireframe => t.shading = Shading::Wireframe,
+        ShadeMode::Attribute => {
+            t.shading = Shading::Shaded;
+            let have: Vec<ColorBy> = ATTRIBUTE_COLOURS.into_iter().filter(|c| carried(*c)).collect();
+            match next_attribute(app.color_by, &have) {
+                Some(c) => app.color_by = c,
+                None => {
+                    app.color_by = ColorBy::Cd;
+                    app.st.info_text("colour by attribute: no shown object has a Cd (colour) or temp_c (temperature) attribute, so objects keep their own colour");
+                }
+            }
+        }
+        ShadeMode::Diagnostic => {
+            t.shading = Shading::Shaded;
+            app.color_by = ColorBy::Dist;
+            if !carried(ColorBy::Dist) {
+                app.st.info_text("deviation: no shown object has a dist attribute yet; run a deviation check on it first. Objects keep their own colour");
+            }
+        }
+    }
+}
+
+/// Shortcut text of a view kind's menu entry, from the keymap in effect.
+fn view_shortcut(k: ViewKind) -> String {
+    let a = match k {
+        ViewKind::Top => Action::ViewTop,
+        ViewKind::Bottom => Action::ViewBottom,
+        ViewKind::Front => Action::ViewFront,
+        ViewKind::Left => Action::ViewLeft,
+        ViewKind::Perspective => Action::ViewPerspective,
+        ViewKind::User => Action::ViewUser,
+        _ => return String::new(),
+    };
+    hotkeys::shortcut_for(a)
+}
+
+/// Menu text with its shortcut, when it has one.
+fn with_key(text: &str, a: Action) -> String {
+    let key = hotkeys::shortcut_for(a);
+    if key.is_empty() {
+        text.to_string()
+    } else {
+        format!("{text}   {key}")
     }
 }
 
@@ -651,11 +850,15 @@ fn label_menus(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect) {
             ui.spacing_mut().item_spacing.x = 2.0;
             let small = |s: &str| RichText::new(s).size(12.0).color(theme::TEXT);
             ui.menu_button(small("[ View ]"), |ui| {
-                let max = app.vp.layout.maximized;
-                if ui.button(if max { "Restore Layout   Alt+W" } else { "Maximise   Alt+W" }).clicked() {
-                    app.vp.layout.active = i;
-                    app.vp.layout.toggle_maximize();
+                let mode = app.vp.layout_mode();
+                for l in [Layout::Single, Layout::Quad] {
+                    let text = if l == mode { l.label().to_string() } else { with_key(l.label(), Action::Maximize) };
+                    if ui.radio(mode == l, text).clicked() {
+                        app.vp.layout.active = i;
+                        app.vp.set_layout(l);
+                    }
                 }
+                ui.checkbox(&mut app.vp.toolbar, "Show Toolbar");
                 ui.checkbox(&mut app.vp.show_grid, "Show Grid (G)");
                 ui.checkbox(&mut app.vp.show_gizmo, "Show View Cube");
                 ui.checkbox(&mut app.vp.show_compass, "Show Compass");
@@ -666,8 +869,9 @@ fn label_menus(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect) {
                 if ui.button("Reset Front").clicked() {
                     app.vp.reset_front();
                 }
-                if ui.button("Zoom Extents   Z").clicked() {
-                    app.vp.zoom_extents(&app.st, Some(i), true);
+                if ui.button(with_key("Frame Selection", Action::FrameSelection)).clicked() {
+                    app.vp.layout.active = i;
+                    app.vp.frame_selection(&app.st);
                 }
                 if ui.button("Reset View").clicked() {
                     let t = &mut app.vp.tiles[i];
@@ -683,26 +887,29 @@ fn label_menus(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect) {
             let kind = app.vp.tiles[i].kind;
             ui.menu_button(small(&format!("[ {} ]", kind.label())), |ui| {
                 for k in ViewKind::MENU {
-                    let text = if k.shortcut().is_empty() {
-                        k.label().to_string()
-                    } else {
-                        format!("{}   {}", k.label(), k.shortcut())
-                    };
+                    let key = view_shortcut(k);
+                    let text = if key.is_empty() { k.label().to_string() } else { format!("{}   {key}", k.label()) };
                     if ui.selectable_label(kind == k, text).clicked() {
                         app.vp.set_view(i, k);
                     }
                 }
             });
-            let t = &mut app.vp.tiles[i];
+            let t = &app.vp.tiles[i];
+            let mode = ShadeMode::of(t.shading, app.color_by);
             let shade = format!(
                 "[ {}{} ]",
-                t.shading.label(),
+                mode.label(),
                 if t.edged && t.shading == Shading::Shaded { " + Edges" } else { "" }
             );
             ui.menu_button(small(&shade), |ui| {
-                ui.radio_value(&mut t.shading, Shading::Shaded, "Shaded   F3");
-                ui.radio_value(&mut t.shading, Shading::Wireframe, "Wireframe   F3");
-                ui.checkbox(&mut t.edged, "Edged Faces   F4");
+                for m in ShadeMode::ALL {
+                    if ui.radio(mode == m, with_key(m.label(), m.action())).on_hover_text(m.help()).clicked() {
+                        app.vp.layout.active = i;
+                        set_shade(app, m);
+                    }
+                }
+                ui.separator();
+                ui.checkbox(&mut app.vp.tiles[i].edged, with_key("Edged Faces", Action::ToggleEdges));
             });
         });
     });
@@ -902,6 +1109,10 @@ fn tile_ui(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect, items: &[Draw
     });
 
     label_menus(app, ui, i, rect);
+    if active && app.vp.toolbar && !app.st.graph.nodes.is_empty() {
+        let legend_shown = app.color_by != ColorBy::Object && app.color_by != ColorBy::Cd && items.iter().any(|it| it.mesh.range.is_some());
+        context_toolbar(app, ui.ctx(), toolbar_area(rect, legend_shown));
+    }
 
     // Colour legend in the active tile.
     if active && app.color_by != ColorBy::Object && app.color_by != ColorBy::Cd {
@@ -926,6 +1137,165 @@ fn tile_ui(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect, items: &[Draw
         Stroke::new(1.0_f32, Color32::from_rgb(0x2A, 0x2A, 0x2A))
     };
     painter.rect_stroke(rect, 0.0, border, StrokeKind::Inside);
+}
+
+/// Where the contextual toolbar may sit in a view: under the label menus,
+/// above the decimation note, left of the colour legend when one is shown.
+/// The toolbar is centred on the bottom of this area.
+fn toolbar_area(rect: Rect, legend_shown: bool) -> Rect {
+    let right = rect.right() - 8.0 - if legend_shown { 160.0 } else { 0.0 };
+    Rect::from_min_max(pos2(rect.left() + 8.0, rect.top() + 30.0), pos2(right.max(rect.left() + 8.0), rect.bottom() - 22.0))
+}
+
+/// Words (with a glyph) for results that are not current, from the cook
+/// state; `None` when what is shown is current.
+pub fn freshness(cs: Option<&crate::state::CookStatus>) -> Option<(&'static str, &'static str)> {
+    let cs = cs?;
+    Some(if cs.busy {
+        ("○ Updating", "A cook is running; the views show the last finished results until it ends")
+    } else if cs.stopped {
+        ("⚠ Stopped", "The cook was stopped; the views show results older than the current parameters")
+    } else if cs.stale {
+        ("⚠ Stale", "The views show results older than the current parameters")
+    } else {
+        return None;
+    })
+}
+
+/// The floating toolbar over the active view. It acts on the selection
+/// (tools, frame, isolate, hide, measure, compare, export) and on the view
+/// (display mode, single or quad). It is its own layer, so a click on it
+/// never reaches the view below; it reads cached state only and builds no
+/// geometry.
+fn context_toolbar(app: &mut VernonApp, ctx: &egui::Context, area: Rect) {
+    if area.width() < 160.0 || area.height() < 40.0 {
+        return;
+    }
+    egui::Area::new(egui::Id::new("viewport_context_toolbar"))
+        .order(egui::Order::Middle)
+        .pivot(Align2::CENTER_BOTTOM)
+        .fixed_pos(area.center_bottom())
+        .constrain_to(area)
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style())
+                .fill(theme::SURFACE_RAISED)
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.set_max_width(area.width() - 16.0);
+                    ui.horizontal_wrapped(|ui| toolbar_contents(app, ui));
+                });
+        });
+}
+
+fn toolbar_contents(app: &mut VernonApp, ui: &mut Ui) {
+    ui.spacing_mut().item_spacing.x = 4.0;
+    let sel = app.st.selection.clone();
+    let what = match sel.len() {
+        0 => "No selection".to_string(),
+        1 => app.st.name(sel[0]).to_string(),
+        n => format!("{n} objects"),
+    };
+    ui.label(RichText::new(what).strong().color(theme::TEXT));
+    if let Some((text, tip)) = freshness(app.st.cook_status().as_ref()) {
+        ui.label(RichText::new(text).color(theme::WARN)).on_hover_text(tip);
+    }
+    ui.separator();
+
+    if !sel.is_empty() {
+        for (tool, name, action) in [
+            (Tool::Select, "Select", Action::ToolSelect),
+            (Tool::Move, "Move", Action::ToolMove),
+            (Tool::Rotate, "Rotate", Action::ToolRotate),
+            (Tool::Scale, "Scale", Action::ToolScale),
+        ] {
+            if ui.selectable_label(app.tool == tool, name).on_hover_text(with_key(tool.prompt(), action)).clicked() {
+                app.tool = tool;
+            }
+        }
+        ui.separator();
+    }
+
+    let i = app.vp.layout.active.min(3);
+    let mode = ShadeMode::of(app.vp.tiles[i].shading, app.color_by);
+    for m in ShadeMode::ALL {
+        if ui.selectable_label(mode == m, m.short()).on_hover_text(with_key(m.help(), m.action())).clicked() {
+            set_shade(app, m);
+        }
+    }
+    ui.separator();
+
+    let frame_tip = if sel.is_empty() { "Frame everything in this view" } else { "Frame the selection in this view" };
+    if ui.button("Frame").on_hover_text(with_key(frame_tip, Action::FrameSelection)).clicked() {
+        app.vp.frame_selection(&app.st);
+    }
+    if !sel.is_empty() {
+        let iso = if app.isolated.is_empty() { "Isolate" } else { "End isolate" };
+        if ui.button(iso).on_hover_text(with_key("Hide everything but the selection", Action::Isolate)).clicked() {
+            app.toggle_isolate();
+        }
+        if ui.button("Hide").on_hover_text(with_key("Hide the selection", Action::HideSelected)).clicked() {
+            app.hide_selected();
+        }
+        ui.menu_button("Measure", |ui| measure(app, ui, &sel));
+        let pair = (sel.len() == 2).then(|| (sel[0], sel[1]));
+        let compare = ui
+            .add_enabled(pair.is_some(), egui::Button::new("Compare"))
+            .on_hover_text("Compare the two selected objects side by side, with their reports")
+            .on_disabled_hover_text("Select exactly two objects to compare them");
+        if let (true, Some((a, b))) = (compare.clicked(), pair) {
+            let (a, b) = (app.st.display_node(a), app.st.display_node(b));
+            app.vp.compare.open_pair(a, b);
+        }
+        let export = ui
+            .add_enabled(sel.len() == 1, egui::Button::new("Export…"))
+            .on_hover_text("Write the selected object's geometry to a file you choose")
+            .on_disabled_hover_text("Select one object to export it");
+        if export.clicked() {
+            super::export::open(app);
+        }
+    }
+    if app.isolated.is_empty() && !app.st.scene.hidden.is_empty() && ui.button("Unhide all").clicked() {
+        app.unhide_all();
+    }
+    ui.separator();
+    let layout = app.vp.layout_mode();
+    let next = layout.toggled();
+    if ui.button(next.label()).on_hover_text(with_key(&format!("Switch to {}", next.label().to_lowercase()), Action::Maximize)).clicked() {
+        app.vp.set_layout(next);
+    }
+}
+
+/// Sizes of the selected objects and the distance between the first two,
+/// from their displayed geometry (millimetres, Z up).
+fn measure(app: &VernonApp, ui: &mut Ui, sel: &[NodeId]) {
+    let geos: Vec<(NodeId, Arc<Geometry>)> =
+        sel.iter().filter_map(|id| app.st.geometry(app.st.display_node(*id)).map(|g| (*id, g))).collect();
+    if geos.is_empty() {
+        ui.label(RichText::new("The selection has no geometry yet.").color(theme::TEXT_DIM));
+        return;
+    }
+    egui::Grid::new("toolbar_measure").num_columns(4).striped(true).show(ui, |ui| {
+        for h in ["Object", "Size X", "Size Y", "Size Z"] {
+            ui.label(RichText::new(h).color(theme::TEXT_DIM));
+        }
+        ui.end_row();
+        for (id, g) in geos.iter().take(8) {
+            let s = g.bounds().size();
+            ui.label(app.st.name(*id));
+            for v in [s.x, s.y, s.z] {
+                ui.label(RichText::new(format!("{v:.3} mm")).monospace());
+            }
+            ui.end_row();
+        }
+    });
+    if geos.len() > 8 {
+        ui.label(RichText::new(format!("and {} more", geos.len() - 8)).color(theme::TEXT_DIM));
+    }
+    if let [(_, a), (_, b), ..] = geos.as_slice() {
+        let d = (a.bounds().center() - b.bounds().center()).length();
+        ui.label(RichText::new(format!("Centre distance (first two): {d:.3} mm")).monospace());
+    }
+    ui.label(RichText::new("Bounding-box sizes of the displayed geometry.").small().color(theme::TEXT_DIM));
 }
 
 fn legend(painter: &Painter, rect: Rect, lo: f64, hi: f64, by: ColorBy) {

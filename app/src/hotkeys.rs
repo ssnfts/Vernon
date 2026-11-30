@@ -73,6 +73,11 @@ pub enum Action {
     Paste,
     FindInExplorer,
     ToggleGeometry,
+    ShadeShaded, // redesign-wire: C
+    ShadeWire, // redesign-wire: C
+    ShadeColor, // redesign-wire: C
+    ShadeDiagnostic, // redesign-wire: C
+    FrameSelection, // redesign-wire: C
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -147,7 +152,8 @@ pub const BINDINGS: &[(Chord, Action, &str)] = &[
     (k(Key::G), Action::ToggleGrid, "Home grid"),
     (k(Key::T), Action::ViewTop, "Top view"),
     (k(Key::B), Action::ViewBottom, "Bottom view"),
-    (k(Key::F), Action::ViewFront, "Front view"),
+    (k(Key::F), Action::FrameSelection, "Frame selection"), // redesign-wire: C
+    (alt(Key::F), Action::ViewFront, "Front view"), // redesign-wire: C
     (k(Key::L), Action::ViewLeft, "Left view"),
     (k(Key::P), Action::ViewPerspective, "Perspective view"),
     (k(Key::U), Action::ViewUser, "Orthographic user view"),
@@ -192,6 +198,10 @@ pub const BINDINGS: &[(Chord, Action, &str)] = &[
     (ctrl(Key::V), Action::Paste, "Paste nodes"),
     (k(Key::X), Action::FindInExplorer, "Find an object by name"),
     (shift(Key::G), Action::ToggleGeometry, "Hide / show geometry objects"),
+    (k(Key::Num1), Action::ShadeShaded, "Display: shaded"), // redesign-wire: C
+    (k(Key::Num2), Action::ShadeWire, "Display: wireframe"), // redesign-wire: C
+    (k(Key::Num3), Action::ShadeColor, "Display: colour by attribute"), // redesign-wire: C
+    (k(Key::Num4), Action::ShadeDiagnostic, "Display: deviation"), // redesign-wire: C
 ];
 
 /// The names `keymap.json` uses for actions.
@@ -251,6 +261,11 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("paste", Action::Paste),
     ("find_in_explorer", Action::FindInExplorer),
     ("toggle_geometry", Action::ToggleGeometry),
+    ("shade_shaded", Action::ShadeShaded), // redesign-wire: C
+    ("shade_wire", Action::ShadeWire), // redesign-wire: C
+    ("shade_color", Action::ShadeColor), // redesign-wire: C
+    ("shade_diagnostic", Action::ShadeDiagnostic), // redesign-wire: C
+    ("frame_selection", Action::FrameSelection), // redesign-wire: C
 ];
 
 /// Spec 2.12 chords with no action yet, each with what it would drive. They
