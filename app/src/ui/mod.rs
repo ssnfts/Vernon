@@ -2,6 +2,7 @@
 //! lays out the regions top to bottom, left to right each frame.
 
 mod agent_chat;
+pub mod components; // redesign-wire: A
 mod bottom;
 mod explorer;
 pub mod icons;
