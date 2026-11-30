@@ -319,6 +319,7 @@ fn engine_status(app: &mut VernonApp, ui: &mut Ui) {
         app.show.gates = true;
     }
     let (glyph, text, col) = match app.st.cook_status() {
+        Some(s) if s.busy && s.stopped => ("◐", "Stopping", theme::WARN),
         Some(s) if s.busy => ("◐", "Cooking", theme::WARN),
         Some(s) if s.stopped => ("■", "Stopped", theme::WARN),
         Some(_) => ("◌", "Out of date", theme::WARN),
@@ -357,11 +358,14 @@ fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                 match app.st.cook_status() {
                     Some(s) if s.busy => {
                         ui.spinner();
-                        if ui.small_button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
+                        if s.stopped {
+                            ui.label(RichText::new("Stopping…").small().color(theme::WARN))
+                                .on_hover_text("Stop requested; waiting for the node being cooked to finish");
+                        } else if ui.small_button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
                             app.st.stop_cook();
                         }
                         let node = s.progress.current.as_deref().unwrap_or("…");
-                        let text = format!("Cooking {node} ({} done, {:.0} s); results shown are out of date", s.progress.cooked, s.seconds);
+                        let text = format!("Cooking {node} ({} node entries, {:.0} s); results shown are out of date", s.progress.cooked, s.seconds);
                         ui.add(egui::Label::new(RichText::new(text).small().color(theme::WARN)).truncate());
                     }
                     Some(s) if s.stale => {
@@ -389,7 +393,7 @@ fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                         n => format!("{n} selected"),
                     };
                     ui.label(RichText::new(sel).small().color(theme::TEXT));
-                    // redesign-wire: D  ui.label(crate::ops::summary());
+                    // redesign-wire: D  ui.label(crate::state::ops::summary(&app.st.operations));
                     ui.separator();
                     // Last log line (listener and command output), then the prompt.
                     let (text, col) = match app.st.log.last() {
@@ -576,8 +580,10 @@ fn operations_page(app: &mut VernonApp, ui: &mut Ui) {
             ui.horizontal(|ui| {
                 ui.spinner();
                 let node = s.progress.current.as_deref().unwrap_or("…");
-                ui.label(format!("Cooking {node}: {} node(s) done in {:.0} s", s.progress.cooked, s.seconds));
-                if ui.button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
+                ui.label(format!("Cooking {node}: {} node entries, {:.0} s", s.progress.cooked, s.seconds));
+                if s.stopped {
+                    ui.label(RichText::new("Stopping: waiting for the node being cooked to finish").color(theme::WARN));
+                } else if ui.button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
                     app.st.stop_cook();
                 }
             });
@@ -595,7 +601,7 @@ fn operations_page(app: &mut VernonApp, ui: &mut Ui) {
     if ui.button("Cook All").clicked() {
         app.run_command("cook");
     }
-    // redesign-wire: D  crate::ui::jobs::page(app, ui);
+    // redesign-wire: D  crate::ui::jobs::panel(&mut app.st, ui);
     ui.add_space(8.0);
     ui.label(
         RichText::new("Long airflow and structure runs started by scripts outside the app are not listed here.")
@@ -617,7 +623,7 @@ fn settings_page(app: &mut VernonApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width(720.0);
         ui.heading("Settings");
-        // redesign-wire: F  crate::ui::settings::page(app, ui);
+        // redesign-wire: F  if ui.button("All settings…").clicked() { app.guided.settings.open = true; }
         ui.add_space(8.0);
         ui.label(RichText::new("Workspace layout").strong());
         let mut w = app.shell.workspace;

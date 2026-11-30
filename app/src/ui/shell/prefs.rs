@@ -3,7 +3,9 @@
 //! the `VERNON_WORKSPACE` environment variable overrides it for one run. A
 //! missing or unreadable file means the default (aerospace); a bad value is
 //! reported and ignored. Only the layout is stored: never document data,
-//! keys or permissions.
+//! keys or permissions. The file is shared with the other user preferences
+//! (UI scale, tool paths, ...): saving replaces only the `workspace` field and
+//! keeps every other field as it was.
 
 use std::path::{Path, PathBuf};
 
@@ -84,11 +86,24 @@ pub fn save(w: Workspace) -> Result<PathBuf, String> {
     Ok(p)
 }
 
+/// `existing` with its `workspace` field set to `w`; other fields are kept.
+/// A missing, unreadable or non-object file starts from scratch.
+pub fn merge_json(existing: Option<&str>, w: Workspace) -> String {
+    let mut v = existing
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({}));
+    v["workspace"] = serde_json::Value::from(w.name());
+    serde_json::to_string_pretty(&v).map(|t| t + "
+").unwrap_or_else(|_| to_json(w))
+}
+
 fn save_to(p: &Path, w: Workspace) -> Result<(), String> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("cannot create {}: {e}", d.display()))?;
     }
-    std::fs::write(p, to_json(w)).map_err(|e| format!("cannot write {}: {e}", p.display()))
+    let existing = std::fs::read_to_string(p).ok();
+    std::fs::write(p, merge_json(existing.as_deref(), w)).map_err(|e| format!("cannot write {}: {e}", p.display()))
 }
 
 #[cfg(test)]
@@ -106,6 +121,17 @@ mod tests {
         assert!(from_json("{\"workspace\": \"max\"}").unwrap_err().contains("unknown workspace 'max'"));
         assert!(from_json("[]").is_err());
         assert!(from_json("not json").is_err());
+    }
+
+    #[test]
+    fn saving_keeps_the_other_preferences() {
+        let merged = merge_json(Some(r#"{"ui_scale": 1.25, "workspace": "aerospace", "tools": {"a": "b"}}"#), Workspace::Legacy);
+        let v: serde_json::Value = serde_json::from_str(&merged).unwrap();
+        assert_eq!(v["workspace"], "legacy");
+        assert_eq!(v["ui_scale"], 1.25);
+        assert_eq!(v["tools"]["a"], "b");
+        assert_eq!(from_json(&merge_json(Some("not json"), Workspace::Legacy)), Ok(Workspace::Legacy));
+        assert_eq!(from_json(&merge_json(None, Workspace::Aerospace)), Ok(Workspace::Aerospace));
     }
 
     #[test]

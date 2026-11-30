@@ -269,11 +269,14 @@ pub fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                         Some(s) if s.busy => {
                             ui.horizontal(|ui| {
                                 ui.spinner();
-                                if ui.small_button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
+                                if s.stopped {
+                                    ui.label(RichText::new("Stopping…").small().color(theme::WARN))
+                                        .on_hover_text("Stop requested; waiting for the node being cooked to finish");
+                                } else if ui.small_button("Stop").on_hover_text("Stop after the node being cooked").clicked() {
                                     app.st.stop_cook();
                                 }
                                 let node = s.progress.current.as_deref().unwrap_or("…");
-                                let text = format!("Cooking {node} ({} done, {:.0} s); results shown are out of date", s.progress.cooked, s.seconds);
+                                let text = format!("Cooking {node} ({} node entries, {:.0} s); results shown are out of date", s.progress.cooked, s.seconds);
                                 ui.add(egui::Label::new(RichText::new(text).small().color(theme::WARN)).truncate());
                             });
                         }
