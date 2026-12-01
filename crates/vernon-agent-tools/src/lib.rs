@@ -6,17 +6,22 @@
 //! [`vernon_graph::Graph`], a [`Registry`] and a work folder. It needs no
 //! model: the same host serves the in-app agent and the MCP server.
 //!
-//! Safety: there is no shell and no arbitrary file access. File parameters
-//! must be relative paths without `..`; `load_graph` / `save_graph` stay in
-//! the work folder; the `run` switch of a node that drives an external
-//! program stays off unless a call sets it, and the result says so.
+//! New hosts default to metadata-only conversation. Mutations need an explicit
+//! [`Authorization`]; scoped native cooking additionally needs an audited type
+//! allowlist, including every upstream node. Action activation and external
+//! effects are unavailable. The desktop permits graph edits only. Read-like
+//! tools that can cook use the same effect check. File tools require exact
+//! reviewed relative paths; source aliases are refused. [`Scope`] can be read
+//! from a caller-reviewed JSON file without changing the safe default.
 
 mod host;
 mod measure;
+mod policy;
 mod schema;
 
-pub use host::GraphToolHost;
+pub use host::{compatible_suggestions, GraphToolHost};
 pub use measure::{measure, Measurement};
+pub use policy::{safe_for_apply, AgentMode, Authorization, PlannedCall, ReviewedPlan, Scope};
 
 use serde_json::Value;
 

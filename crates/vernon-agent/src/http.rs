@@ -15,10 +15,15 @@ pub struct Url {
 
 pub fn parse_url(url: &str) -> Result<Url, String> {
     let url = url.trim();
-    if url.starts_with("https://") {
-        return Err("https:// endpoints are not supported (Vernon links no TLS stack). Point the agent at a local http:// gateway or proxy, e.g. LiteLLM, or at an Ollama / LM Studio / llama.cpp server".into());
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) || url.contains(['@', '?', '#']) {
+        return Err("endpoint must not contain credentials, query, fragment or whitespace".into());
     }
-    let rest = url.strip_prefix("http://").ok_or_else(|| format!("endpoint must start with http:// (got '{url}')"))?;
+    if url.starts_with("https://") {
+        return Err("https:// endpoints are unavailable. Configure an explicitly reviewed local http:// gateway".into());
+    }
+    let rest = url
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("endpoint must start with http:// (got '{url}')"))?;
     let (authority, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
@@ -27,12 +32,17 @@ pub fn parse_url(url: &str) -> Result<Url, String> {
         return Err("endpoint has no host".into());
     }
     let (host, port) = match authority.rsplit_once(':') {
-        Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => {
-            (h.trim_matches(|c| c == '[' || c == ']'), p.parse::<u16>().map_err(|_| format!("bad port '{p}'"))?)
-        }
+        Some((h, p)) if !h.ends_with(']') || h.starts_with('[') => (
+            h.trim_matches(|c| c == '[' || c == ']'),
+            p.parse::<u16>().map_err(|_| format!("bad port '{p}'"))?,
+        ),
         _ => (authority, 80),
     };
-    Ok(Url { host: host.to_string(), port, path: path.to_string() })
+    Ok(Url {
+        host: host.to_string(),
+        port,
+        path: path.to_string(),
+    })
 }
 
 #[derive(Debug)]
@@ -51,6 +61,23 @@ struct Reader<'a> {
     eof: bool,
 }
 
+const MAX_LINE: usize = 8192;
+fn check_line_bytes(length: usize) -> Result<(), String> {
+    if length > MAX_LINE {
+        Err("response line too large".into())
+    } else {
+        Ok(())
+    }
+}
+fn chunk_size(line: &str, used: usize, limit: usize) -> Result<usize, String> {
+    check_line_bytes(line.len())?;
+    let size = usize::from_str_radix(line.split(';').next().unwrap_or("").trim(), 16)
+        .map_err(|_| "invalid chunk size")?;
+    if size > limit.saturating_sub(used) {
+        return Err("response too large".into());
+    }
+    Ok(size)
+}
 impl Reader<'_> {
     fn fill(&mut self) -> Result<(), String> {
         loop {
@@ -70,7 +97,14 @@ impl Reader<'_> {
                     self.buf.extend_from_slice(&chunk[..n]);
                     return Ok(());
                 }
-                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => continue,
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
+                    ) =>
+                {
+                    continue
+                }
                 Err(e) => return Err(format!("read failed: {e}")),
             }
         }
@@ -79,10 +113,12 @@ impl Reader<'_> {
     fn take_line(&mut self) -> Result<String, String> {
         loop {
             if let Some(i) = self.buf.windows(2).position(|w| w == b"\r\n") {
+                check_line_bytes(i)?;
                 let line = String::from_utf8_lossy(&self.buf[..i]).into_owned();
                 self.buf.drain(..i + 2);
                 return Ok(line);
             }
+            check_line_bytes(self.buf.len())?;
             if self.eof {
                 return Err("connection closed mid-response".into());
             }
@@ -102,7 +138,13 @@ impl Reader<'_> {
 }
 
 /// POST `body` (JSON) to `url`. `timeout` bounds the whole exchange.
-pub fn post_json(url: &str, headers: &[(String, String)], body: &[u8], timeout: Duration, cancel: Option<&AtomicBool>) -> Result<Response, String> {
+pub fn post_json(
+    url: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    timeout: Duration,
+    cancel: Option<&AtomicBool>,
+) -> Result<Response, String> {
     let u = parse_url(url)?;
     let deadline = Instant::now() + timeout;
     let addr = (u.host.as_str(), u.port)
@@ -110,10 +152,19 @@ pub fn post_json(url: &str, headers: &[(String, String)], body: &[u8], timeout: 
         .map_err(|e| format!("cannot resolve {}: {e}", u.host))?
         .next()
         .ok_or_else(|| format!("no address for {}", u.host))?;
-    let stream = TcpStream::connect_timeout(&addr, timeout.min(Duration::from_secs(10)))
-        .map_err(|e| format!("cannot connect to {}:{} ({e}). Is the model server running?", u.host, u.port))?;
-    stream.set_read_timeout(Some(Duration::from_millis(100))).map_err(|e| e.to_string())?;
-    stream.set_write_timeout(Some(timeout)).map_err(|e| e.to_string())?;
+    let stream =
+        TcpStream::connect_timeout(&addr, timeout.min(Duration::from_secs(10))).map_err(|e| {
+            format!(
+                "cannot connect to {}:{} ({e}). Is the model server running?",
+                u.host, u.port
+            )
+        })?;
+    stream
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .map_err(|e| e.to_string())?;
+    stream
+        .set_write_timeout(Some(timeout))
+        .map_err(|e| e.to_string())?;
     let mut req = format!(
         "POST {} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
         u.path,
@@ -129,13 +180,25 @@ pub fn post_json(url: &str, headers: &[(String, String)], body: &[u8], timeout: 
     }
     req.push_str("\r\n");
     let mut w = &stream;
-    w.write_all(req.as_bytes()).and_then(|_| w.write_all(body)).map_err(|e| format!("send failed: {e}"))?;
+    w.write_all(req.as_bytes())
+        .and_then(|_| w.write_all(body))
+        .map_err(|e| format!("send failed: {e}"))?;
     read_response(stream, deadline, cancel)
 }
 
-fn read_response(stream: TcpStream, deadline: Instant, cancel: Option<&AtomicBool>) -> Result<Response, String> {
+fn read_response(
+    stream: TcpStream,
+    deadline: Instant,
+    cancel: Option<&AtomicBool>,
+) -> Result<Response, String> {
     const MAX_BODY: usize = 64 << 20;
-    let mut r = Reader { stream, buf: Vec::new(), deadline, cancel, eof: false };
+    let mut r = Reader {
+        stream,
+        buf: Vec::new(),
+        deadline,
+        cancel,
+        eof: false,
+    };
     let status_line = r.take_line()?;
     let status: u16 = status_line
         .split_whitespace()
@@ -143,8 +206,13 @@ fn read_response(stream: TcpStream, deadline: Instant, cancel: Option<&AtomicBoo
         .and_then(|s| s.parse().ok())
         .ok_or_else(|| format!("bad status line '{status_line}'"))?;
     let (mut len, mut chunked) = (None, false);
+    let mut header_bytes = status_line.len();
     loop {
         let line = r.take_line()?;
+        header_bytes = header_bytes.saturating_add(line.len() + 2);
+        if header_bytes > 65_536 {
+            return Err("response headers too large".into());
+        }
         if line.is_empty() {
             break;
         }
@@ -161,12 +229,9 @@ fn read_response(stream: TcpStream, deadline: Instant, cancel: Option<&AtomicBoo
         let mut body = Vec::new();
         loop {
             let line = r.take_line()?;
-            let size = usize::from_str_radix(line.split(';').next().unwrap_or("").trim(), 16).map_err(|_| format!("bad chunk size '{line}'"))?;
+            let size = chunk_size(&line, body.len(), MAX_BODY)?;
             if size == 0 {
                 break; // trailers ignored
-            }
-            if body.len() + size > MAX_BODY {
-                return Err("response too large".into());
             }
             body.extend(r.take_exact(size)?);
             r.take_exact(2)?; // CRLF after the chunk
@@ -216,20 +281,38 @@ mod tests {
     }
 
     fn post(port: u16, timeout: Duration) -> Result<Response, String> {
-        post_json(&format!("http://127.0.0.1:{port}/v1/chat/completions"), &[], b"{}", timeout, None)
+        post_json(
+            &format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            &[],
+            b"{}",
+            timeout,
+            None,
+        )
     }
 
     #[test]
     fn urls() {
-        assert_eq!(parse_url("http://localhost:11434/v1").unwrap(), Url { host: "localhost".into(), port: 11434, path: "/v1".into() });
+        assert_eq!(
+            parse_url("http://localhost:11434/v1").unwrap(),
+            Url {
+                host: "localhost".into(),
+                port: 11434,
+                path: "/v1".into()
+            }
+        );
         assert_eq!(parse_url("http://example").unwrap().port, 80);
-        assert!(parse_url("https://api.example.com").unwrap_err().contains("gateway"));
+        assert!(parse_url("https://api.example.com")
+            .unwrap_err()
+            .contains("gateway"));
         assert!(parse_url("ftp://x").is_err());
     }
 
     #[test]
     fn content_length_body() {
-        let p = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello", Duration::ZERO);
+        let p = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello",
+            Duration::ZERO,
+        );
         let r = post(p, Duration::from_secs(5)).unwrap();
         assert_eq!((r.status, r.body.as_slice()), (200, &b"hello"[..]));
     }
@@ -250,7 +333,10 @@ mod tests {
 
     #[test]
     fn times_out_on_a_silent_server() {
-        let p = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx", Duration::from_secs(3));
+        let p = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx",
+            Duration::from_secs(3),
+        );
         let t = Instant::now();
         let e = post(p, Duration::from_millis(400)).unwrap_err();
         assert!(e.contains("timed out"), "{e}");
@@ -259,15 +345,57 @@ mod tests {
 
     #[test]
     fn cancel_interrupts_a_wait() {
-        let p = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx", Duration::from_secs(3));
+        let p = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\n\r\nx",
+            Duration::from_secs(3),
+        );
         let flag = AtomicBool::new(true);
-        let e = post_json(&format!("http://127.0.0.1:{p}/"), &[], b"{}", Duration::from_secs(5), Some(&flag)).unwrap_err();
+        let e = post_json(
+            &format!("http://127.0.0.1:{p}/"),
+            &[],
+            b"{}",
+            Duration::from_secs(5),
+            Some(&flag),
+        )
+        .unwrap_err();
         assert_eq!(e, "cancelled");
     }
 
     #[test]
     fn truncated_body_is_an_error() {
-        let p = serve(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc", Duration::ZERO);
+        let p = serve(
+            b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nabc",
+            Duration::ZERO,
+        );
         assert!(post(p, Duration::from_secs(2)).is_err());
+    }
+}
+
+#[cfg(test)]
+mod endpoint_security_tests {
+    #[test]
+    fn credentials_queries_fragments_and_control_characters_are_not_endpoints() {
+        for endpoint in [
+            "http://user:secret@localhost/v1",
+            "http://localhost/v1?api_key=secret",
+            "http://localhost/v1#secret",
+            "http://localhost/v1\r\nAuthorization: secret",
+        ] {
+            assert!(
+                super::parse_url(endpoint).is_err(),
+                "unsafe endpoint accepted"
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod response_budget_tests {
+    #[test]
+    fn chunk_size_overflow_and_oversized_lines_are_rejected_without_allocating_body() {
+        assert!(super::chunk_size(&format!("{:x}", usize::MAX), 1, 64 << 20).is_err());
+        assert!(super::chunk_size(&"f".repeat(8193), 0, 64 << 20).is_err());
+        assert!(super::check_line_bytes(8193).is_err());
+        assert_eq!(super::chunk_size("10;extension", 16, 32).unwrap(), 16);
     }
 }
