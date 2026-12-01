@@ -472,7 +472,16 @@ fn rail_item(ui: &mut Ui, glyph: &str, icon: Option<icons::Icon>, label: &str, o
             p.text(top.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(16.0), col);
         }
     }
-    p.text(rect.center_bottom() - egui::vec2(0.0, 8.0), egui::Align2::CENTER_CENTER, label, egui::FontId::proportional(10.0), if on { theme::TEXT } else { theme::TEXT_DIM });
+    // Shrink long labels ("Operations", "Workspace") to fit inside the item.
+    let text_col = if on { theme::TEXT } else { theme::TEXT_DIM };
+    let room = rect.width() - 6.0;
+    let mut galley = p.layout_no_wrap(label.to_owned(), egui::FontId::proportional(10.0), text_col);
+    if galley.size().x > room {
+        let size = (10.0 * room / galley.size().x).max(7.0);
+        galley = p.layout_no_wrap(label.to_owned(), egui::FontId::proportional(size), text_col);
+    }
+    let at = rect.center_bottom() - egui::vec2(galley.size().x / 2.0, 8.0 + galley.size().y / 2.0);
+    p.galley(at, galley, text_col);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, on, label));
     resp
 }
