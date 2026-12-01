@@ -50,26 +50,46 @@ impl Preferences {
         prefs.normalize();
         prefs
     }
-    fn read(mut reader: impl Read) -> Option<Self> {
-        let mut bytes = Vec::new();
-        reader
-            .by_ref()
-            .take(64 * 1024 + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        (bytes.len() <= 64 * 1024)
-            .then(|| serde_json::from_slice(&bytes).ok())
-            .flatten()
+    fn read(reader: impl Read) -> Option<Self> {
+        serde_json::from_slice(&read_bounded(reader)?).ok()
     }
     pub fn save(&self) -> Result<(), String> {
         let dir =
             crate::hotkeys::config_dir().ok_or("No user configuration directory is available")?;
         std::fs::create_dir_all(&dir)
             .map_err(|_| "Could not create user configuration directory")?;
-        let bytes = serde_json::to_vec_pretty(self)
-            .map_err(|_| "Could not encode workspace preferences")?;
-        crate::state::write_atomic(&dir.join("workspace.json"), &bytes)
+        let path = dir.join("workspace.json");
+        let existing = std::fs::File::open(&path)
+            .ok()
+            .and_then(read_bounded);
+        let bytes = self.merged_json(existing.as_deref())?;
+        crate::state::write_atomic(&path, &bytes)
     }
+    /// `workspace.json` is shared with the shell's layout save: set only the
+    /// fields F owns and keep every other field already in the file.
+    fn merged_json(&self, existing: Option<&[u8]>) -> Result<Vec<u8>, String> {
+        let mut merged = existing
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(b).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}));
+        let ours = serde_json::to_value(self)
+            .map_err(|_| "Could not encode workspace preferences")?;
+        if let (Some(target), serde_json::Value::Object(fields)) = (merged.as_object_mut(), ours) {
+            target.extend(fields);
+        }
+        serde_json::to_vec_pretty(&merged)
+            .map_err(|_| "Could not encode workspace preferences".into())
+    }
+}
+/// At most 64 KiB; a larger file is refused rather than truncated.
+fn read_bounded(mut reader: impl Read) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader
+        .by_ref()
+        .take(64 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() <= 64 * 1024).then_some(bytes)
 }
 #[derive(Clone, Copy)]
 pub struct ConnectionBridge {
@@ -294,6 +314,25 @@ mod tests {
             Some(&ParamValue::Bool(true))
         );
         assert_eq!(st.graph.nodes[&node].params.str("exe_path").unwrap(), "");
+    }
+    #[test]
+    fn saving_keeps_fields_written_by_other_owners() {
+        let prefs = Preferences {
+            workspace: "legacy".into(),
+            ui_scale: 1.25,
+            ..Default::default()
+        };
+        let existing = br#"{"workspace": "aerospace", "shell_extra": {"a": 1}}"#;
+        let out: serde_json::Value =
+            serde_json::from_slice(&prefs.merged_json(Some(existing)).unwrap()).unwrap();
+        assert_eq!(out["shell_extra"]["a"], 1);
+        assert_eq!(out["workspace"], "legacy");
+        assert_eq!(out["ui_scale"], 1.25);
+        for bad in [None, Some(&b"not json"[..]), Some(&b"[1]"[..])] {
+            let out: serde_json::Value =
+                serde_json::from_slice(&prefs.merged_json(bad).unwrap()).unwrap();
+            assert_eq!(out["workspace"], "legacy");
+        }
     }
     #[test]
     fn oversized_preferences_stop_reading_at_the_limit() {
