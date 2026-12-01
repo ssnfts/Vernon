@@ -4,7 +4,7 @@
 //! Headless and unit-tested.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use vernon_graph::{validate_node_name, DataKind, NodeId, NodeInstance, ParamKind, ParamValue};
@@ -309,6 +309,27 @@ impl AppState {
         targets.len()
     }
 
+    /// Files the scene reads and must never be written over: every file
+    /// parameter that is not a save target (imported meshes and scans,
+    /// program locations), resolved as the cook resolves them, plus the
+    /// scene file itself. Empty values are left out.
+    pub fn imported_sources(&self) -> Vec<PathBuf> {
+        let mut out: Vec<PathBuf> = self.path.iter().cloned().collect();
+        for n in self.graph.nodes.values() {
+            let Some(info) = self.registry.info(&n.type_id) else { continue };
+            for spec in &info.params {
+                if let (ParamKind::Path { save: false, .. }, Some(ParamValue::Str(v))) = (&spec.kind, n.params.get(&spec.name)) {
+                    if !v.trim().is_empty() {
+                        out.push(PathBuf::from(self.graph.resolve_path(v.trim(), false)));
+                    }
+                }
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
     /// Write every report metric to a CSV file (node, report, metric,
     /// value, unit, limit, margin, state) and the notes after them.
     /// Returns the number of metric rows.
@@ -350,6 +371,26 @@ mod tests {
 
     fn state() -> AppState {
         AppState::new(build_registry())
+    }
+
+    #[test]
+    fn imported_sources_list_read_paths_and_the_scene_file() {
+        let mut s = state();
+        let dir = std::env::temp_dir().join(format!("vernon_sources_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("scan.stl"), b"x").unwrap();
+        s.path = Some(dir.join("kit.vrn"));
+        s.graph.scene_dir = Some(dir.clone());
+        let id = s.import(Path::new("scan.stl")).unwrap();
+        let w = s.create("geo.file_write").unwrap();
+        s.graph.set_param(w, "path", ParamValue::Str("out.stl".into())).unwrap();
+        let src = s.imported_sources();
+        assert!(src.contains(&dir.join("scan.stl")), "{src:?}");
+        assert!(src.contains(&dir.join("kit.vrn")));
+        assert!(!src.iter().any(|p| p.ends_with("out.stl")), "a save target is not a source");
+        s.graph.set_param(id, "path", ParamValue::Str("  ".into())).unwrap();
+        assert_eq!(s.imported_sources(), vec![dir.join("kit.vrn")]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

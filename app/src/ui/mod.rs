@@ -7,12 +7,11 @@
 //! `// redesign-wire: <package>`.
 
 mod agent_chat;
-<<<<<<< HEAD
 pub mod components; // redesign-wire: A
-=======
 pub mod jobs; // redesign-wire: D
->>>>>>> refs/heads/redesign/ops
 mod bottom;
+mod compare; // redesign-wire: C
+mod export; // redesign-wire: C
 mod explorer;
 pub mod icons;
 mod node_editor;
@@ -629,6 +628,7 @@ impl VernonApp {
                 ctx.request_repaint();
             }
             Action::FindInExplorer => self.focus_explorer_filter = true,
+            a @ (Action::ShadeShaded | Action::ShadeWire | Action::ShadeColor | Action::ShadeDiagnostic | Action::FrameSelection) => viewports::view_action(self, a), // redesign-wire: C
             Action::ToggleGeometry => {
                 let (n, hidden) = self.st.toggle_geometry_hidden();
                 self.st.info_text(format!("{n} geometry object(s) {}", if hidden { "hidden" } else { "shown" }));
@@ -827,6 +827,8 @@ impl eframe::App for VernonApp {
                 node_editor::show(self, ctx);
             }
         }
+        compare::show(self, ctx); // redesign-wire: C
+        export::show(self, ctx); // redesign-wire: C
         shell::palette_window(self, ctx);
         // Dialogs last, above everything else.
         windows::show(self, ctx);
