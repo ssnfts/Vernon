@@ -5,10 +5,12 @@ use serde_json::{json, Map, Value};
 use vernon_core::{Report, Severity};
 use vernon_graph::param::{clamp_to_specs, out_of_range};
 use vernon_graph::{
-    validate_node_name, CookError, Data, Graph, NodeId, NodeTypeInfo, ParamKind, ParamSpec, ParamValue, PortSpec, Registry, Stage,
+    validate_node_name, CookError, Data, Graph, NodeId, NodeTypeInfo, ParamKind, ParamSpec,
+    ParamValue, PortSpec, Registry, Stage,
 };
 
-use crate::{measure, schema, ToolHost, ToolSpec};
+use crate::policy::PolicyState;
+use crate::{measure, schema, Authorization, ToolHost, ToolSpec};
 
 const UNDO_LIMIT: usize = 200;
 
@@ -22,6 +24,7 @@ pub struct GraphToolHost {
     redo: Vec<String>,
     /// `(snapshot before the group, whether anything changed)`.
     group: Option<(String, bool)>,
+    policy: PolicyState,
 }
 
 impl GraphToolHost {
@@ -35,7 +38,10 @@ impl GraphToolHost {
             undo: vec![],
             redo: vec![],
             group: None,
+            policy: PolicyState::new(Authorization::default(), &Graph::new(), &Registry::new())
+                .expect("conversation has no plan"),
         };
+        host.graph.scene_dir = Some(host.work_dir.clone());
         host.wire_graph();
         host
     }
@@ -46,6 +52,21 @@ impl GraphToolHost {
         host.graph = graph;
         host.wire_graph();
         host
+    }
+
+    /// Install a concrete authorization at the host boundary, not in the UI.
+    pub fn authorize(&mut self, authorization: Authorization) -> Result<(), String> {
+        self.policy = PolicyState::new(authorization, &self.graph, &self.reg)?;
+        self.undo.clear();
+        self.redo.clear();
+        self.group = None;
+        Ok(())
+    }
+
+    /// Selection suggestions are actual implemented operations with a compatible
+    /// input port. No inferred operation names or backend-health claims.
+    pub fn suggestions(&self, selected: NodeId) -> Vec<String> {
+        compatible_suggestions(&self.reg, &self.graph, selected)
     }
 
     pub fn graph(&self) -> &Graph {
@@ -65,7 +86,6 @@ impl GraphToolHost {
     }
 
     fn wire_graph(&mut self) {
-        self.graph.scene_dir = Some(self.work_dir.clone());
         self.graph.work_root = Some(self.work_dir.join("work"));
     }
 
@@ -73,10 +93,21 @@ impl GraphToolHost {
 
     /// Run an edit as one undo step (or part of the open group). A failed
     /// edit leaves the graph as it was.
-    fn mutate<R>(&mut self, edit: impl FnOnce(&mut Self) -> Result<R, String>) -> Result<R, String> {
+    fn mutate<R: serde::Serialize>(
+        &mut self,
+        edit: impl FnOnce(&mut Self) -> Result<R, String>,
+    ) -> Result<R, String> {
         let snap = self.graph.to_json();
         match edit(self) {
             Ok(r) => {
+                if serde_json::to_vec(&r).map_or(true, |value| {
+                    value.len() > self.policy.authorization.scope.max_result_bytes
+                }) || self.graph.nodes.len() > self.policy.authorization.scope.max_nodes
+                    || self.graph.to_json().len() > self.policy.authorization.scope.max_graph_bytes
+                {
+                    self.restore(&snap);
+                    return Err("authorization: graph resource budget reached".into());
+                }
                 if self.graph.to_json() != snap {
                     self.record(snap);
                 }
@@ -110,7 +141,9 @@ impl GraphToolHost {
     /// Like the app: a restored graph keeps the old cooked results for nodes
     /// that still exist, and never has a one-shot action switched on.
     fn restore(&mut self, json: &str) {
-        let Ok(mut g) = Graph::from_json(json) else { return };
+        let Ok(mut g) = Graph::from_json(json) else {
+            return;
+        };
         g.work_root = self.graph.work_root.clone();
         g.scene_dir = self.graph.scene_dir.clone();
         g.held = self.graph.held.clone();
@@ -129,7 +162,9 @@ impl GraphToolHost {
                 continue;
             }
             let node = &self.graph.nodes[&id];
-            let Some(info) = self.reg.info(&node.type_id) else { continue };
+            let Some(info) = self.reg.info(&node.type_id) else {
+                continue;
+            };
             let name = node.name.clone();
             let on: Vec<&ParamSpec> = info
                 .params
@@ -148,20 +183,34 @@ impl GraphToolHost {
 
     fn info_of(&self, id: NodeId) -> Result<&NodeTypeInfo, String> {
         let n = &self.graph.nodes[&id];
-        self.reg.info(&n.type_id).ok_or_else(|| format!("node '{}' has unknown type '{}'", n.name, n.type_id))
+        self.reg
+            .info(&n.type_id)
+            .ok_or_else(|| format!("node '{}' has unknown type '{}'", n.name, n.type_id))
     }
 
     fn node_list(&self) -> String {
         if self.graph.nodes.is_empty() {
             "the graph is empty (use add_node)".into()
         } else {
-            format!("existing nodes: {}", self.graph.nodes.values().map(|n| n.name.as_str()).collect::<Vec<_>>().join(", "))
+            format!(
+                "existing nodes: {}",
+                self.graph
+                    .nodes
+                    .values()
+                    .map(|n| n.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
         }
     }
 
     fn node_id(&self, args: &Value, key: &str) -> Result<NodeId, String> {
-        let v = args.get(key).ok_or_else(|| format!("missing argument '{key}' (a node name)"))?;
-        let name = v.as_str().ok_or_else(|| format!("argument '{key}' must be a node name string"))?;
+        let v = args
+            .get(key)
+            .ok_or_else(|| format!("missing argument '{key}' (a node name)"))?;
+        let name = v
+            .as_str()
+            .ok_or_else(|| format!("argument '{key}' must be a node name string"))?;
         self.graph
             .find(name)
             .ok_or_else(|| format!("no node named '{name}'; {}", self.node_list()))
@@ -173,14 +222,21 @@ impl GraphToolHost {
             let similar: Vec<&str> = self
                 .reg
                 .types()
-                .filter(|i| i.id.contains(tail) || (!tail.is_empty() && tail.contains(i.id.rsplit('.').next().unwrap_or(""))))
+                .filter(|i| {
+                    i.id.contains(tail)
+                        || (!tail.is_empty()
+                            && tail.contains(i.id.rsplit('.').next().unwrap_or("")))
+                })
                 .map(|i| i.id.as_str())
                 .take(8)
                 .collect();
             if similar.is_empty() {
                 format!("unknown node type '{type_id}'; call list_nodes to see valid ids")
             } else {
-                format!("unknown node type '{type_id}'; did you mean: {}? (list_nodes shows all)", similar.join(", "))
+                format!(
+                    "unknown node type '{type_id}'; did you mean: {}? (list_nodes shows all)",
+                    similar.join(", ")
+                )
             }
         })
     }
@@ -191,14 +247,42 @@ impl GraphToolHost {
         let spec = schema::all()
             .into_iter()
             .find(|s| s.name == name)
-            .ok_or_else(|| format!("unknown tool '{name}'; tools: {}", schema::all().iter().map(|s| s.name.clone()).collect::<Vec<_>>().join(", ")))?;
+            .ok_or_else(|| {
+                format!(
+                    "unknown tool '{name}'; tools: {}",
+                    schema::all()
+                        .iter()
+                        .map(|s| s.name.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?;
         let obj = args.as_object().ok_or("arguments must be a JSON object")?;
-        let props = spec.parameters["properties"].as_object().cloned().unwrap_or_default();
+        let props = spec.parameters["properties"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
         if let Some(k) = obj.keys().find(|k| !props.contains_key(*k)) {
             let valid: Vec<&String> = props.keys().collect();
-            return Err(format!("unknown argument '{k}' for {name}; valid arguments: {}", if valid.is_empty() { "none".into() } else { valid.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ") }));
+            return Err(format!(
+                "unknown argument '{k}' for {name}; valid arguments: {}",
+                if valid.is_empty() {
+                    "none".into()
+                } else {
+                    valid
+                        .iter()
+                        .map(|s| s.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }
+            ));
         }
-        for r in spec.parameters["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for r in spec.parameters["required"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
             if !obj.contains_key(r) {
                 return Err(format!("{name} needs argument '{r}'"));
             }
@@ -239,9 +323,14 @@ impl GraphToolHost {
                     return Err(format!("node is already named '{new}'"));
                 }
                 if h.graph.find(&new).is_some() {
-                    return Err(format!("a node named '{new}' already exists; pick another name"));
+                    return Err(format!(
+                        "a node named '{new}' already exists; pick another name"
+                    ));
                 }
-                let old = std::mem::replace(&mut h.graph.nodes.get_mut(&id).expect("exists").name, new.clone());
+                let old = std::mem::replace(
+                    &mut h.graph.nodes.get_mut(&id).expect("exists").name,
+                    new.clone(),
+                );
                 Ok(json!({"renamed": old, "to": new}))
             }),
             "cook" => {
@@ -256,14 +345,21 @@ impl GraphToolHost {
                 let (_, outs) = self.do_cook(&[id], true);
                 match outs.into_iter().next().map(|o| o.1) {
                     Some(Ok(data)) => {
-                        let reports: Vec<Value> = data.iter().filter_map(|d| d.as_report()).map(|r| report_json(r)).collect();
+                        let reports: Vec<Value> = data
+                            .iter()
+                            .filter_map(|d| d.as_report())
+                            .map(|r| report_json(r))
+                            .collect();
                         if reports.is_empty() {
                             Err(format!("node '{}' produced no report; use measure_geometry for geometry or cook to see its outputs", self.graph.nodes[&id].name))
                         } else {
                             Ok(json!({"node": self.graph.nodes[&id].name, "reports": reports}))
                         }
                     }
-                    Some(Err(e)) => Err(format!("node '{}' failed to cook: {e}", self.graph.nodes[&id].name)),
+                    Some(Err(e)) => Err(format!(
+                        "node '{}' failed to cook: {e}",
+                        self.graph.nodes[&id].name
+                    )),
                     None => Err("nothing cooked".into()),
                 }
             }
@@ -277,7 +373,9 @@ impl GraphToolHost {
                 let s = self.undo.pop().ok_or("nothing to undo")?;
                 self.redo.push(self.graph.to_json());
                 self.restore(&s);
-                Ok(json!({"undone": true, "undo_left": self.undo.len(), "redo_left": self.redo.len()}))
+                Ok(
+                    json!({"undone": true, "undo_left": self.undo.len(), "redo_left": self.redo.len()}),
+                )
             }
             "redo" => {
                 if self.group.is_some() {
@@ -286,7 +384,9 @@ impl GraphToolHost {
                 let s = self.redo.pop().ok_or("nothing to redo")?;
                 self.undo.push(self.graph.to_json());
                 self.restore(&s);
-                Ok(json!({"redone": true, "undo_left": self.undo.len(), "redo_left": self.redo.len()}))
+                Ok(
+                    json!({"redone": true, "undo_left": self.undo.len(), "redo_left": self.redo.len()}),
+                )
             }
             "begin_group" => {
                 if self.group.is_some() {
@@ -296,7 +396,10 @@ impl GraphToolHost {
                 Ok(json!({"group": "open"}))
             }
             "end_group" => {
-                let (snap, changed) = self.group.take().ok_or("no group is open (call begin_group first)")?;
+                let (snap, changed) = self
+                    .group
+                    .take()
+                    .ok_or("no group is open (call begin_group first)")?;
                 if changed {
                     self.push_undo(snap);
                 }
@@ -306,6 +409,107 @@ impl GraphToolHost {
             "save_graph" => self.save_graph(&args),
             _ => unreachable!("checked by check_args"),
         }
+    }
+
+    fn check_effect_scope(&self, name: &str, args: &Value) -> Result<(), String> {
+        let scope = &self.policy.authorization.scope;
+        if matches!(
+            name,
+            "cook" | "read_report" | "get_metric" | "list_gates" | "measure_geometry"
+        ) {
+            let mut stack = if args.get("node").is_some() {
+                vec![self.node_id(args, "node")?]
+            } else {
+                self.graph.nodes.keys().copied().collect()
+            };
+            let mut seen = HashSet::new();
+            while let Some(id) = stack.pop() {
+                if !seen.insert(id) {
+                    continue;
+                }
+                let node = &self.graph.nodes[&id];
+                let info = self.info_of(id)?;
+                if !self.policy.asset_allowed(&node.name)
+                    || !scope.pure_cook_types.contains(&node.type_id)
+                    || vernon_graph::writes_files(info)
+                    || info.params.iter().any(|s| {
+                        s.action && node.params.get(&s.name) != Some(&s.default_value())
+                            || matches!(s.kind, ParamKind::Path { .. })
+                                && node.params.get(&s.name).is_some_and(
+                                    |v| matches!(v,ParamValue::Str(p) if !p.is_empty()),
+                                )
+                    })
+                {
+                    return Err("authorization: node or upstream effects are outside the audited native scope; execution unavailable".into());
+                }
+                stack.extend(node.inputs.iter().flatten().map(|(id, _)| *id));
+            }
+        }
+        if name == "delete_node" {
+            let id = self.node_id(args, "node")?;
+            if self.graph.nodes.values().any(|n| {
+                n.inputs.iter().flatten().any(|(source, _)| *source == id)
+                    && !self.policy.asset_allowed(&n.name)
+            }) {
+                return Err("authorization: deletion changes an asset outside scope".into());
+            }
+        }
+        if name == "set_param" {
+            let id = self.node_id(args, "node")?;
+            let info = self.info_of(id)?;
+            let pname = str_arg(args, "param")?;
+            let spec = find_spec(info, &pname)?;
+            let value = coerce(
+                info,
+                spec,
+                args.get("value").ok_or("set_param needs value")?,
+            )?;
+            if spec.action && value != spec.default_value() {
+                return Err(
+                    "authorization: action/process/network activation is unavailable".into(),
+                );
+            }
+            if let (ParamKind::Path { save, .. }, ParamValue::Str(path)) = (&spec.kind, &value) {
+                let paths = if *save {
+                    &scope.write_paths
+                } else {
+                    &scope.read_paths
+                };
+                if !path.is_empty() && !paths.contains(path) {
+                    return Err("authorization: parameter path outside reviewed scope".into());
+                }
+            }
+        }
+        if name == "add_node" {
+            let info = self.type_info(&str_arg(args, "type_id")?)?;
+            if let Some(params) = args.get("params").and_then(Value::as_object) {
+                for (name, value) in params {
+                    let spec = find_spec(info, name)?;
+                    let value = coerce(info, spec, value)?;
+                    if spec.action && value != spec.default_value() {
+                        return Err(
+                            "authorization: action/process/network activation is unavailable"
+                                .into(),
+                        );
+                    }
+                    if let (ParamKind::Path { save, .. }, ParamValue::Str(path)) =
+                        (&spec.kind, &value)
+                    {
+                        let paths = if *save {
+                            &scope.write_paths
+                        } else {
+                            &scope.read_paths
+                        };
+                        if !path.is_empty() && !paths.contains(path) {
+                            return Err(
+                                "authorization: parameter path outside reviewed scope".into()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     // ------------------------------------------------------------ tools
@@ -336,10 +540,18 @@ impl GraphToolHost {
                     .iter()
                     .enumerate()
                     .map(|(i, src)| {
-                        let port = info.and_then(|f| f.inputs.get(i)).map(|p| p.name.clone()).unwrap_or_default();
+                        let port = info
+                            .and_then(|f| f.inputs.get(i))
+                            .map(|p| p.name.clone())
+                            .unwrap_or_default();
                         let from = src.and_then(|(s, o)| {
                             let sn = self.graph.nodes.get(&s)?;
-                            let on = self.reg.info(&sn.type_id).and_then(|f| f.outputs.get(o)).map(|p| p.name.clone()).unwrap_or_default();
+                            let on = self
+                                .reg
+                                .info(&sn.type_id)
+                                .and_then(|f| f.outputs.get(o))
+                                .map(|p| p.name.clone())
+                                .unwrap_or_default();
                             Some(format!("{}.{on}", sn.name))
                         });
                         json!({"index": i, "port": port, "from": from})
@@ -347,7 +559,16 @@ impl GraphToolHost {
                     .collect();
                 json!({
                     "name": n.name, "type": n.type_id, "inputs": inputs,
-                    "params": serde_json::to_value(&n.params.0).unwrap_or(Value::Null),
+                    "params": n.params.0.iter().map(|(name,value)| {
+                        let secret=["key","token","secret","password","credential","authorization"].iter().any(|part|name.to_ascii_lowercase().contains(part));
+                        let kind=info.and_then(|i|i.params.iter().find(|p|p.name==*name)).map(|p|&p.kind);
+                        let visible=if secret {json!("<credential withheld>")} else {match (kind,value) {
+                            (Some(ParamKind::Enum {options,..}),ParamValue::Str(text)) if options.contains(text)=>json!(text),
+                            (_,ParamValue::Str(_))=>json!("<text or path withheld>"),
+                            _=>serde_json::to_value(value).unwrap_or(Value::Null),
+                        }};
+                        (name.clone(),visible)
+                    }).collect::<Map<String,Value>>(),
                     "pos": n.pos, "bypass": n.bypass,
                 })
             })
@@ -361,20 +582,30 @@ impl GraphToolHost {
         // Validate everything before touching the graph.
         let mut values = Vec::new();
         if let Some(p) = args.get("params") {
-            let obj = p.as_object().ok_or("'params' must be an object of parameter values")?;
+            let obj = p
+                .as_object()
+                .ok_or("'params' must be an object of parameter values")?;
             for (k, v) in obj {
                 let spec = find_spec(&info, k)?;
                 values.push((k.clone(), coerce(&info, spec, v)?));
             }
         }
-        let name = args.get("name").map(|_| str_arg(args, "name")).transpose()?;
+        let name = args
+            .get("name")
+            .map(|_| str_arg(args, "name"))
+            .transpose()?;
         if let Some(n) = &name {
             validate_node_name(n)?;
             if self.graph.find(n).is_some() {
-                return Err(format!("a node named '{n}' already exists; pick another name or omit 'name'"));
+                return Err(format!(
+                    "a node named '{n}' already exists; pick another name or omit 'name'"
+                ));
             }
         }
-        let id = self.graph.add_node(&self.reg, &type_id).map_err(|e| e.to_string())?;
+        let id = self
+            .graph
+            .add_node(&self.reg, &type_id)
+            .map_err(|e| e.to_string())?;
         let mut warnings = vec![];
         for (k, v) in values {
             warnings.extend(run_warning(&info, &k, &v));
@@ -385,7 +616,8 @@ impl GraphToolHost {
         }
         let (x, y) = (opt_num(args, "x")?, opt_num(args, "y")?);
         if x.is_some() || y.is_some() {
-            self.graph.nodes.get_mut(&id).expect("just added").pos = [x.unwrap_or(0.0) as f32, y.unwrap_or(0.0) as f32];
+            self.graph.nodes.get_mut(&id).expect("just added").pos =
+                [x.unwrap_or(0.0) as f32, y.unwrap_or(0.0) as f32];
         }
         Ok(json!({
             "node": self.graph.nodes[&id].name, "type": type_id,
@@ -399,9 +631,15 @@ impl GraphToolHost {
         let pname = str_arg(args, "param")?;
         let info = self.info_of(id)?.clone();
         let spec = find_spec(&info, &pname)?;
-        let value = coerce(&info, spec, args.get("value").ok_or("set_param needs 'value'")?)?;
+        let value = coerce(
+            &info,
+            spec,
+            args.get("value").ok_or("set_param needs 'value'")?,
+        )?;
         let warnings: Vec<String> = run_warning(&info, &pname, &value).into_iter().collect();
-        self.graph.set_param(id, &pname, value.clone()).map_err(|e| e.to_string())?;
+        self.graph
+            .set_param(id, &pname, value.clone())
+            .map_err(|e| e.to_string())?;
         Ok(json!({
             "node": self.graph.nodes[&id].name, "param": pname,
             "value": serde_json::to_value(&value).unwrap_or(Value::Null),
@@ -413,7 +651,10 @@ impl GraphToolHost {
         let from = self.node_id(args, "from")?;
         let to = self.node_id(args, "to")?;
         let (fi, ti) = (self.info_of(from)?.clone(), self.info_of(to)?.clone());
-        let (fname, tname) = (self.graph.nodes[&from].name.clone(), self.graph.nodes[&to].name.clone());
+        let (fname, tname) = (
+            self.graph.nodes[&from].name.clone(),
+            self.graph.nodes[&to].name.clone(),
+        );
         let out = match args.get("from_output") {
             Some(v) => port_index(&fi.outputs, v, &fname, "output")?,
             None => 0,
@@ -457,9 +698,21 @@ impl GraphToolHost {
         let id = self.node_id(args, "node")?;
         let info = self.info_of(id)?.clone();
         let name = self.graph.nodes[&id].name.clone();
-        let i = port_index(&info.inputs, args.get("input").ok_or("disconnect needs 'input'")?, &name, "input")?;
-        if self.graph.nodes[&id].inputs.get(i).is_none_or(|s| s.is_none()) {
-            return Err(format!("input '{}' of '{name}' has no wire", info.inputs[i].name));
+        let i = port_index(
+            &info.inputs,
+            args.get("input").ok_or("disconnect needs 'input'")?,
+            &name,
+            "input",
+        )?;
+        if self.graph.nodes[&id]
+            .inputs
+            .get(i)
+            .is_none_or(|s| s.is_none())
+        {
+            return Err(format!(
+                "input '{}' of '{name}' has no wire",
+                info.inputs[i].name
+            ));
         }
         self.graph.disconnect(id, i);
         Ok(json!({"disconnected": format!("{name}.{}", info.inputs[i].name)}))
@@ -467,7 +720,11 @@ impl GraphToolHost {
 
     /// Cook `ids`; returns the JSON result and the raw outcomes.
     #[allow(clippy::type_complexity)]
-    fn do_cook(&mut self, ids: &[NodeId], detail: bool) -> (Value, Vec<(NodeId, Result<Vec<Data>, CookError>)>) {
+    fn do_cook(
+        &mut self,
+        ids: &[NodeId],
+        detail: bool,
+    ) -> (Value, Vec<(NodeId, Result<Vec<Data>, CookError>)>) {
         let results = self.graph.cook_many(&self.reg, ids, None, &mut |_| {});
         // Everything that was cooked: the requested nodes and their upstream.
         let mut seen: HashSet<NodeId> = HashSet::new();
@@ -534,18 +791,28 @@ impl GraphToolHost {
         let metric = str_arg(args, "metric")?;
         let name = self.graph.nodes[&id].name.clone();
         let (_, outs) = self.do_cook(&[id], false);
-        let data = outs.into_iter().next().map(|o| o.1).ok_or("nothing cooked")?.map_err(|e| format!("node '{name}' failed to cook: {e}"))?;
+        let data = outs
+            .into_iter()
+            .next()
+            .map(|o| o.1)
+            .ok_or("nothing cooked")?
+            .map_err(|e| format!("node '{name}' failed to cook: {e}"))?;
         let mut names = vec![];
         for r in data.iter().filter_map(Data::as_report) {
             if let Some(m) = r.metrics.get(&metric) {
-                return Ok(json!({"node": name, "metric": metric, "value": m.value, "unit": m.unit, "limit": m.limit, "lower_is_better": m.lower_is_better, "passes": m.passes()}));
+                return Ok(
+                    json!({"node": name, "metric": metric, "value": m.value, "unit": m.unit, "limit": m.limit, "lower_is_better": m.lower_is_better, "passes": m.passes()}),
+                );
             }
             names.extend(r.metrics.keys().cloned());
         }
         if names.is_empty() {
             Err(format!("node '{name}' has no report metrics"))
         } else {
-            Err(format!("node '{name}' has no metric '{metric}'; available: {}", names.join(", ")))
+            Err(format!(
+                "node '{name}' has no metric '{metric}'; available: {}",
+                names.join(", ")
+            ))
         }
     }
 
@@ -563,9 +830,17 @@ impl GraphToolHost {
                 Ok(data) => {
                     for r in data.iter().filter_map(Data::as_report) {
                         for (mname, m) in &r.metrics {
-                            let (Some(limit), Some(pass)) = (m.limit, m.passes()) else { continue };
+                            let (Some(limit), Some(pass)) = (m.limit, m.passes()) else {
+                                continue;
+                            };
                             let expected = node.expect_fail.get(mname);
-                            let state = if pass { "pass" } else if expected.is_some() { "expected_fail" } else { "fail" };
+                            let state = if pass {
+                                "pass"
+                            } else if expected.is_some() {
+                                "expected_fail"
+                            } else {
+                                "fail"
+                            };
                             rows.push(json!({
                                 "node": node.name, "report": r.title, "metric": mname, "value": m.value, "unit": m.unit,
                                 "limit": limit, "lower_is_better": m.lower_is_better,
@@ -591,17 +866,30 @@ impl GraphToolHost {
                 .outputs
                 .iter()
                 .position(|p| p.kind == vernon_graph::DataKind::Geometry)
-                .ok_or_else(|| format!("'{name}' has no geometry output; outputs: {}", port_summary(&info.outputs)))?,
+                .ok_or_else(|| {
+                    format!(
+                        "'{name}' has no geometry output; outputs: {}",
+                        port_summary(&info.outputs)
+                    )
+                })?,
         };
         let (_, outs) = self.do_cook(&[id], false);
-        let data = outs.into_iter().next().map(|o| o.1).ok_or("nothing cooked")?.map_err(|e| format!("node '{name}' failed to cook: {e}"))?;
+        let data = outs
+            .into_iter()
+            .next()
+            .map(|o| o.1)
+            .ok_or("nothing cooked")?
+            .map_err(|e| format!("node '{name}' failed to cook: {e}"))?;
         match data.get(out).and_then(Data::as_geometry) {
             Some(g) => {
                 let mut v = measure(g).to_json();
                 v["node"] = json!(name);
                 Ok(v)
             }
-            None => Err(format!("output {out} of '{name}' is not geometry; outputs: {}", port_summary(&info.outputs))),
+            None => Err(format!(
+                "output {out} of '{name}' is not geometry; outputs: {}",
+                port_summary(&info.outputs)
+            )),
         }
     }
 
@@ -614,8 +902,12 @@ impl GraphToolHost {
         if !path.to_ascii_lowercase().ends_with(".vrn") {
             return Err(format!("'{path}' must end in .vrn"));
         }
-        std::fs::create_dir_all(&self.work_dir).map_err(|e| format!("work folder unavailable: {e}"))?;
-        let root = self.work_dir.canonicalize().map_err(|e| format!("work folder unavailable: {e}"))?;
+        std::fs::create_dir_all(&self.work_dir)
+            .map_err(|e| format!("work folder unavailable: {e}"))?;
+        let root = self
+            .work_dir
+            .canonicalize()
+            .map_err(|e| format!("work folder unavailable: {e}"))?;
         let joined = root.join(path);
         let mut probe = joined.as_path();
         while !probe.exists() {
@@ -623,7 +915,9 @@ impl GraphToolHost {
         }
         let real = probe.canonicalize().map_err(|e| e.to_string())?;
         if !real.starts_with(&root) {
-            return Err(format!("'{path}' leaves the work folder; use a plain relative path like 'scene.vrn'"));
+            return Err(format!(
+                "'{path}' leaves the work folder; use a plain relative path like 'scene.vrn'"
+            ));
         }
         Ok(joined)
     }
@@ -631,25 +925,42 @@ impl GraphToolHost {
     fn load_graph(&mut self, args: &Value) -> Result<Value, String> {
         let p = str_arg(args, "path")?;
         let file = self.work_path(&p)?;
-        let text = std::fs::read_to_string(&file).map_err(|e| format!("cannot read '{p}' in the work folder: {e}"))?;
-        let mut g = Graph::from_json(&text).map_err(|e| format!("'{p}' is not a valid .vrn graph: {e}"))?;
+        let mut input = std::fs::File::open(&file)
+            .map_err(|e| format!("cannot read '{p}' in the work folder: {e}"))?;
+        let bytes = crate::policy::read_bounded(
+            &mut input,
+            self.policy.authorization.scope.max_graph_bytes,
+        )?;
+        let text = String::from_utf8(bytes).map_err(|_| "graph text is not UTF-8")?;
+        let mut g =
+            Graph::from_json(&text).map_err(|e| format!("'{p}' is not a valid .vrn graph: {e}"))?;
         let unknown = g.normalize(&self.reg);
         if !unknown.is_empty() {
-            return Err(format!("'{p}' uses unknown node type(s): {}", unknown.join(", ")));
+            return Err(format!(
+                "'{p}' uses unknown node type(s): {}",
+                unknown.join(", ")
+            ));
         }
         g.scene_dir = Some(self.work_dir.clone());
         g.work_root = Some(self.work_dir.join("work"));
         let mut warnings = vec![];
         let ids: Vec<NodeId> = g.nodes.keys().copied().collect();
         for id in ids {
-            let Some(info) = self.reg.info(&g.nodes[&id].type_id).cloned() else { continue };
+            let Some(info) = self.reg.info(&g.nodes[&id].type_id).cloned() else {
+                continue;
+            };
             let node = g.nodes.get_mut(&id).expect("exists");
             for name in out_of_range(&info.params, &node.params) {
-                warnings.push(format!("{}.{name} was outside its range and was clamped", node.name));
+                warnings.push(format!(
+                    "{}.{name} was outside its range and was clamped",
+                    node.name
+                ));
             }
             node.params = clamp_to_specs(&info.params, &node.params);
             for spec in &info.params {
-                if let (ParamKind::Path { .. }, Some(ParamValue::Str(s))) = (&spec.kind, node.params.get(&spec.name)) {
+                if let (ParamKind::Path { .. }, Some(ParamValue::Str(s))) =
+                    (&spec.kind, node.params.get(&spec.name))
+                {
                     if let Err(why) = relative_path_ok(s) {
                         let msg = format!("parameter '{}' = '{s}' {why}; the node will not cook until it is changed", spec.name);
                         warnings.push(format!("{}: {msg}", node.name));
@@ -661,14 +972,66 @@ impl GraphToolHost {
         self.graph = g;
         let off = self.reset_actions(None);
         if !off.is_empty() {
-            warnings.push(format!("switched off run/action parameters: {}", off.join(", ")));
+            warnings.push(format!(
+                "switched off run/action parameters: {}",
+                off.join(", ")
+            ));
         }
         Ok(json!({"loaded": p, "nodes": self.graph.nodes.len(), "warnings": warnings}))
+    }
+
+    fn reject_source_alias(&self, output: &Path) -> Result<(), String> {
+        let output_real = output.canonicalize().ok();
+        let output_size = std::fs::metadata(output).ok().map(|m| m.len());
+        for node in self.graph.nodes.values() {
+            let Some(info) = self.reg.info(&node.type_id) else {
+                continue;
+            };
+            for spec in &info.params {
+                if !matches!(spec.kind, ParamKind::Path { save: false, .. }) {
+                    continue;
+                }
+                let Some(ParamValue::Str(source)) = node.params.get(&spec.name) else {
+                    continue;
+                };
+                if source.is_empty() {
+                    continue;
+                }
+                let source = PathBuf::from(self.graph.resolve_path(source, false));
+                if output
+                    .to_string_lossy()
+                    .eq_ignore_ascii_case(&source.to_string_lossy())
+                    || output_real
+                        .as_ref()
+                        .is_some_and(|real| source.canonicalize().ok().as_ref() == Some(real))
+                {
+                    return Err("authorization: output aliases an imported source".into());
+                }
+                if let (Some(size), Ok(meta)) = (output_size, std::fs::metadata(&source)) {
+                    if meta.is_file()
+                        && meta.len() == size
+                        && size <= self.policy.authorization.scope.max_graph_bytes as u64
+                    {
+                        let mut left = std::fs::File::open(output)
+                            .map_err(|_| "authorization: output identity unavailable")?;
+                        let mut right = std::fs::File::open(source)
+                            .map_err(|_| "authorization: source identity unavailable")?;
+                        if crate::policy::read_bounded(&mut left, size as usize)?
+                            == crate::policy::read_bounded(&mut right, size as usize)?
+                        {
+                            return Err("authorization: output may alias an imported source".into());
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn save_graph(&mut self, args: &Value) -> Result<Value, String> {
         let p = str_arg(args, "path")?;
         let file = self.work_path(&p)?;
+        self.reject_source_alias(&file)?;
         let mut copy = self.graph.clone();
         // Never save an action switched on, like the app.
         for id in copy.nodes.keys().copied().collect::<Vec<_>>() {
@@ -689,12 +1052,30 @@ impl GraphToolHost {
 impl ToolHost for GraphToolHost {
     fn tool_specs(&self) -> Vec<ToolSpec> {
         schema::all()
+            .into_iter()
+            .filter(|s| self.policy.permits_tool(&s.name))
+            .collect()
     }
 
     fn call(&mut self, name: &str, args: Value) -> Result<Value, String> {
-        let args = if args.is_null() { Value::Object(Map::new()) } else { args };
+        let args = if args.is_null() {
+            Value::Object(Map::new())
+        } else {
+            args
+        };
         self.check_args(name, &args)?;
-        self.dispatch(name, args)
+        self.policy.before(name, &args, &self.graph, &self.reg)?;
+        self.check_effect_scope(name, &args)?;
+        let result = self.dispatch(name, args);
+        let result = if result.as_ref().is_ok_and(|value| {
+            value.to_string().len() > self.policy.authorization.scope.max_result_bytes
+        }) {
+            Err("authorization: result budget reached".into())
+        } else {
+            result
+        };
+        self.policy.after(name, &result, &self.graph);
+        result
     }
 }
 
@@ -738,7 +1119,16 @@ fn parse_stage(s: &str) -> Result<Stage, String> {
     Stage::ALL
         .into_iter()
         .find(|st| stage_prefix(*st) == want || format!("{st:?}").to_ascii_lowercase() == want)
-        .ok_or_else(|| format!("unknown stage '{s}'; use one of: {}", Stage::ALL.iter().map(|s| stage_prefix(*s)).collect::<Vec<_>>().join(", ")))
+        .ok_or_else(|| {
+            format!(
+                "unknown stage '{s}'; use one of: {}",
+                Stage::ALL
+                    .iter()
+                    .map(|s| stage_prefix(*s))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
 }
 
 /// `Ok` for a plain relative path inside a folder: no `..`, no drive, no
@@ -746,10 +1136,12 @@ fn parse_stage(s: &str) -> Result<Stage, String> {
 fn relative_path_ok(p: &str) -> Result<(), String> {
     let path = Path::new(p);
     let rooted = p.starts_with(['/', '\\']) || p.contains('\0');
-    let bad = path
-        .components()
-        .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
-        || p.split(['/', '\\']).any(|s| s == "..");
+    let bad = path.components().any(|c| {
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    }) || p.split(['/', '\\']).any(|s| s == "..");
     if path.is_absolute() || rooted || bad || p.as_bytes().get(1) == Some(&b':') {
         return Err(format!("is not a plain relative path (absolute paths, drive letters and '..' are not allowed: '{p}')"));
     }
@@ -760,7 +1152,12 @@ fn port_summary(ports: &[PortSpec]) -> String {
     if ports.is_empty() {
         return "none".into();
     }
-    ports.iter().enumerate().map(|(i, p)| format!("{i}:{} ({:?})", p.name, p.kind)).collect::<Vec<_>>().join(", ")
+    ports
+        .iter()
+        .enumerate()
+        .map(|(i, p)| format!("{i}:{} ({:?})", p.name, p.kind))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn ports(ports: &[PortSpec], with_required: bool) -> Vec<Value> {
@@ -780,17 +1177,25 @@ fn ports(ports: &[PortSpec], with_required: bool) -> Vec<Value> {
 fn port_index(ports: &[PortSpec], v: &Value, node: &str, what: &str) -> Result<usize, String> {
     match v {
         Value::Number(n) => {
-            let i = n.as_u64().ok_or_else(|| format!("{what} index must be a non-negative integer"))? as usize;
+            let i = n
+                .as_u64()
+                .ok_or_else(|| format!("{what} index must be a non-negative integer"))?
+                as usize;
             if i < ports.len() {
                 Ok(i)
             } else {
-                Err(format!("'{node}' has no {what} {i}; {what}s: {}", port_summary(ports)))
+                Err(format!(
+                    "'{node}' has no {what} {i}; {what}s: {}",
+                    port_summary(ports)
+                ))
             }
         }
-        Value::String(s) => ports
-            .iter()
-            .position(|p| p.name == *s)
-            .ok_or_else(|| format!("'{node}' has no {what} named '{s}'; {what}s: {}", port_summary(ports))),
+        Value::String(s) => ports.iter().position(|p| p.name == *s).ok_or_else(|| {
+            format!(
+                "'{node}' has no {what} named '{s}'; {what}s: {}",
+                port_summary(ports)
+            )
+        }),
         _ => Err(format!("{what} must be a port index or name")),
     }
 }
@@ -800,13 +1205,24 @@ fn find_spec<'a>(info: &'a NodeTypeInfo, name: &str) -> Result<&'a ParamSpec, St
         format!(
             "'{}' has no parameter '{name}'; parameters: {}",
             info.id,
-            if info.params.is_empty() { "none".into() } else { info.params.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(", ") }
+            if info.params.is_empty() {
+                "none".into()
+            } else {
+                info.params
+                    .iter()
+                    .map(|s| s.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
         )
     })
 }
 
 fn unit_of(spec: &ParamSpec) -> String {
-    spec.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default()
+    spec.unit
+        .as_deref()
+        .map(|u| format!(" {u}"))
+        .unwrap_or_default()
 }
 
 /// Turn a JSON value into the value of `spec`, or say exactly what is wrong.
@@ -814,45 +1230,83 @@ fn coerce(info: &NodeTypeInfo, spec: &ParamSpec, v: &Value) -> Result<ParamValue
     let ctx = format!("parameter '{}' of '{}'", spec.name, info.id);
     match &spec.kind {
         ParamKind::Float { min, max, .. } => {
-            let x = v.as_f64().ok_or_else(|| format!("{ctx} must be a number{} (got {v})", unit_of(spec)))?;
+            let x = v
+                .as_f64()
+                .ok_or_else(|| format!("{ctx} must be a number{} (got {v})", unit_of(spec)))?;
             if !x.is_finite() || x < *min || x > *max {
-                return Err(format!("{ctx} must be between {min} and {max}{} (got {x})", unit_of(spec)));
+                return Err(format!(
+                    "{ctx} must be between {min} and {max}{} (got {x})",
+                    unit_of(spec)
+                ));
             }
             Ok(ParamValue::Float(x))
         }
         ParamKind::Int { min, max, .. } => {
             let i = v
                 .as_i64()
-                .or_else(|| v.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 9e15).map(|f| f as i64))
+                .or_else(|| {
+                    v.as_f64()
+                        .filter(|f| f.fract() == 0.0 && f.abs() < 9e15)
+                        .map(|f| f as i64)
+                })
                 .ok_or_else(|| format!("{ctx} must be an integer (got {v})"))?;
             if i < *min || i > *max {
-                return Err(format!("{ctx} must be between {min} and {max}{} (got {i})", unit_of(spec)));
+                return Err(format!(
+                    "{ctx} must be between {min} and {max}{} (got {i})",
+                    unit_of(spec)
+                ));
             }
             Ok(ParamValue::Int(i))
         }
-        ParamKind::Bool { .. } => v.as_bool().map(ParamValue::Bool).ok_or_else(|| format!("{ctx} must be true or false (got {v})")),
+        ParamKind::Bool { .. } => v
+            .as_bool()
+            .map(ParamValue::Bool)
+            .ok_or_else(|| format!("{ctx} must be true or false (got {v})")),
         ParamKind::Vec3 { .. } => {
-            let a = v.as_array().filter(|a| a.len() == 3).ok_or_else(|| format!("{ctx} must be [x, y, z]{} (got {v})", unit_of(spec)))?;
-            let c: Option<Vec<f64>> = a.iter().map(|x| x.as_f64().filter(|f| f.is_finite())).collect();
+            let a = v
+                .as_array()
+                .filter(|a| a.len() == 3)
+                .ok_or_else(|| format!("{ctx} must be [x, y, z]{} (got {v})", unit_of(spec)))?;
+            let c: Option<Vec<f64>> = a
+                .iter()
+                .map(|x| x.as_f64().filter(|f| f.is_finite()))
+                .collect();
             let c = c.ok_or_else(|| format!("{ctx} must be three finite numbers"))?;
             Ok(ParamValue::Vec3(vernon_core::DVec3::new(c[0], c[1], c[2])))
         }
-        ParamKind::Str { .. } => v.as_str().map(|s| ParamValue::Str(s.into())).ok_or_else(|| format!("{ctx} must be a string (got {v})")),
+        ParamKind::Str { .. } => v
+            .as_str()
+            .map(|s| ParamValue::Str(s.into()))
+            .ok_or_else(|| format!("{ctx} must be a string (got {v})")),
         ParamKind::Path { extensions, .. } => {
-            let s = v.as_str().ok_or_else(|| format!("{ctx} must be a path string (got {v})"))?;
+            let s = v
+                .as_str()
+                .ok_or_else(|| format!("{ctx} must be a path string (got {v})"))?;
             if !s.is_empty() {
                 relative_path_ok(s).map_err(|why| {
-                    format!("{ctx} {why}. Files must live in the work folder; use a relative path{}", if extensions.is_empty() { String::new() } else { format!(" ({})", extensions.join("/")) })
+                    format!(
+                        "{ctx} {why}. Files must live in the work folder; use a relative path{}",
+                        if extensions.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" ({})", extensions.join("/"))
+                        }
+                    )
                 })?;
             }
             Ok(ParamValue::Str(s.into()))
         }
         ParamKind::Enum { options, .. } => {
-            let s = v.as_str().ok_or_else(|| format!("{ctx} must be one of: {}", options.join(", ")))?;
+            let s = v
+                .as_str()
+                .ok_or_else(|| format!("{ctx} must be one of: {}", options.join(", ")))?;
             if options.iter().any(|o| o == s) {
                 Ok(ParamValue::Str(s.into()))
             } else {
-                Err(format!("{ctx} must be one of: {} (got '{s}')", options.join(", ")))
+                Err(format!(
+                    "{ctx} must be one of: {} (got '{s}')",
+                    options.join(", ")
+                ))
             }
         }
     }
@@ -862,7 +1316,11 @@ fn coerce(info: &NodeTypeInfo, spec: &ParamSpec, v: &Value) -> Result<ParamValue
 fn run_warning(info: &NodeTypeInfo, name: &str, value: &ParamValue) -> Option<String> {
     let spec = info.params.iter().find(|s| s.name == name)?;
     if spec.action && *value != spec.default_value() {
-        let tool = info.external_tool.as_deref().map(|t| format!(" and start the external program {t}")).unwrap_or_default();
+        let tool = info
+            .external_tool
+            .as_deref()
+            .map(|t| format!(" and start the external program {t}"))
+            .unwrap_or_default();
         Some(format!("'{name}' is ON: the next cook of this node will run{tool}. It switches off again after that cook."))
     } else {
         None
@@ -896,9 +1354,18 @@ fn describe(info: &NodeTypeInfo) -> Value {
 
 fn data_summary(d: &Data) -> String {
     match d {
-        Data::Geometry(g) => format!("geometry: {} points, {} prims", g.point_count(), g.prim_count()),
+        Data::Geometry(g) => format!(
+            "geometry: {} points, {} prims",
+            g.point_count(),
+            g.prim_count()
+        ),
         Data::Report(r) => format!("report '{}': {} metrics", r.title, r.metrics.len()),
-        Data::File(p) => format!("file {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()),
+        Data::File(p) => format!(
+            "file {}",
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ),
         Data::Json(v) => match &**v {
             Value::Object(o) => format!("json object with {} keys", o.len()),
             Value::Array(a) => format!("json array of {}", a.len()),
@@ -934,8 +1401,32 @@ fn failed_gates(node: &str, r: &Report, expect: &dyn Fn(&str) -> Option<String>)
     }
     for (sev, text) in &r.notes {
         if *sev == Severity::Error {
-            v.push(json!({"node": node, "report": r.title, "error": text, "expected": Value::Null}));
+            v.push(
+                json!({"node": node, "report": r.title, "error": text, "expected": Value::Null}),
+            );
         }
     }
     v
+}
+
+/// Real, implemented registry operations accepting a selected node output.
+/// Read-only UI helper: no registry rebuild, graph clone, cook or file access.
+pub fn compatible_suggestions(reg: &Registry, graph: &Graph, selected: NodeId) -> Vec<String> {
+    let Some(node) = graph.nodes.get(&selected) else {
+        return Vec::new();
+    };
+    let Some(source) = reg.info(&node.type_id) else {
+        return Vec::new();
+    };
+    reg.types()
+        .filter(|op| {
+            !op.whitebox
+                && source.outputs.iter().any(|output| {
+                    op.inputs
+                        .iter()
+                        .any(|input| vernon_graph::kinds_fit(output.kind, input.kind))
+                })
+        })
+        .map(|op| op.id.clone())
+        .collect()
 }

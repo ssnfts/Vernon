@@ -9,6 +9,7 @@
 mod agent_chat;
 pub mod components; // redesign-wire: A
 pub mod jobs; // redesign-wire: D
+mod ai; // redesign-wire: E
 mod bottom;
 mod compare; // redesign-wire: C
 mod export; // redesign-wire: C
