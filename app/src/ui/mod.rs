@@ -1,6 +1,12 @@
 //! The egui shell. `VernonApp` owns the document state and the UI state and
 //! lays out the regions top to bottom, left to right each frame.
 
+#[path = "../capabilities.rs"] pub mod capabilities; // redesign-wire: F
+#[path = "../workflow/mod.rs"] pub mod workflow; // redesign-wire: F
+pub mod wizard; // redesign-wire: F
+pub mod settings; // redesign-wire: F
+pub mod onboarding; // redesign-wire: F
+pub mod dropin; // redesign-wire: F
 mod agent_chat;
 mod bottom;
 mod explorer;
@@ -115,6 +121,7 @@ pub struct Windows {
 }
 
 pub struct VernonApp {
+    pub guided: workflow::GuidedState, // redesign-wire: F
     pub st: AppState,
     pub vp: viewports::Viewports,
     pub backend: Box<dyn ViewportBackend>,
@@ -249,6 +256,7 @@ impl VernonApp {
             tool_paths: Default::default(),
             focus_explorer_filter: false,
             agent: agent_chat::AgentChat::new(),
+            guided: settings::initialize(cc), // redesign-wire: F
             paste_requested: false,
             pending_import: None,
         }
@@ -788,6 +796,7 @@ impl eframe::App for VernonApp {
             // Held-back writes and changed input files need a frame too.
             ctx.request_repaint_after(self.st.wake_after());
         }
+        wizard::frame(self, ctx); // redesign-wire: F
         self.update_title(ctx);
     }
 }
