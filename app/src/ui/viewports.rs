@@ -759,7 +759,7 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
                 }
             }
             splitters(app, ui, area);
-            if app.st.graph.nodes.is_empty() {
+            if app.st.graph.nodes.is_empty() && !app.guided.onboarding.open {
                 welcome(app, ui.ctx(), area);
             }
         });

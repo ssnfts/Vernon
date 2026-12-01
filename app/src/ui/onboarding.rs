@@ -86,7 +86,7 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
                     DiscoveryState::Unknown => ("?", theme::TEXT_DIM, "Not checked"),
                 };
                 ui.colored_label(color, format!("{glyph} {label}: {text}"));
-                if let Some(d) = discovery { ui.label(RichText::new(&d.evidence).small().color(theme::TEXT_DIM)); if let Some(time) = d.checked_unix_ms { ui.label(RichText::new(format!("Observed at {time} ms since Unix epoch")).small().color(theme::TEXT_DIM)); } }
+                if let Some(d) = discovery { ui.label(RichText::new(&d.evidence).small().color(theme::TEXT_DIM)); if let Some(time) = d.checked_unix_ms { let at = std::time::UNIX_EPOCH + std::time::Duration::from_millis(time); ui.label(RichText::new(format!("Observed {} ago", super::explorer::ago(at))).small().color(theme::TEXT_DIM)); } }
             });
         }
         ui.label("Agent endpoint: not probed. Configure it in Settings; requests occur only through the AI panel.");
@@ -107,5 +107,11 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
             }
         });
     });
-    app.guided.onboarding.open &= open;
+    if !open {
+        // Closing the window counts as dismissing it: it stops opening at
+        // launch. The workflow bar's Setup button opens it again.
+        app.guided.settings.preferences.onboarding_dismissed = true;
+        if let Err(error) = app.guided.settings.preferences.save() { app.guided.settings.message = error; }
+        app.guided.onboarding.open = false;
+    }
 }
