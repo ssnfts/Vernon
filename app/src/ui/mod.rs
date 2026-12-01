@@ -2,6 +2,7 @@
 //! lays out the regions top to bottom, left to right each frame.
 
 mod agent_chat;
+pub mod jobs; // redesign-wire: D
 mod bottom;
 mod explorer;
 pub mod icons;
@@ -779,6 +780,7 @@ impl eframe::App for VernonApp {
         viewports::show(self, ctx);
         node_editor::show(self, ctx);
         windows::show(self, ctx);
+        jobs::show(self, ctx); // redesign-wire: D
         bottom::typein_window(self, ctx);
         // Edits made while drawing start cooking now; keep repainting while
         // a cook runs so its results appear when it ends.
