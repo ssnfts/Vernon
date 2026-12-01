@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 use vernon_core::{Geometry, Report};
 use vernon_graph::{CookResult, Data, DataKind, Graph, NodeId, NodeTypeInfo, ParamKind, ParamValue, Registry};
 
+#[path = "ops/mod.rs"]
+pub mod ops;
+
 pub const UNDO_LIMIT: usize = 200;
 const SCHEMA_VERSION: u32 = 1;
 
@@ -30,6 +33,8 @@ pub struct SceneUi {
     /// Preserve Stack Position: the last highlighted entry per stack,
     /// keyed by the stack's base node.
     pub stack_positions: BTreeMap<NodeId, NodeId>,
+    /// Originals remain protected after their reader node is removed.
+    pub protected_sources: BTreeSet<PathBuf>,
 }
 
 /// Length of the recently used modifier list (spec 2.7).
@@ -61,7 +66,7 @@ const PALETTE: [[u8; 3]; 8] = [
 /// What a background cook is doing, shared with its thread.
 #[derive(Debug, Clone, Default)]
 pub struct CookProgress {
-    /// Nodes cooked so far (cache hits are not counted).
+    /// Nodes entered so far (cache hits are not counted; not completions).
     pub cooked: usize,
     /// The node being cooked now.
     pub current: Option<String>,
@@ -83,6 +88,9 @@ type CookOutput = (Graph, Vec<(NodeId, CookResult<Vec<Data>>)>);
 
 /// A cook running on its own thread over a copy of the graph.
 struct CookJob {
+    document_identity: String,
+    run_id: String,
+    events: std::sync::mpsc::Receiver<(NodeId, usize)>,
     revision: u64,
     epoch: u64,
     cancel: Arc<AtomicBool>,
@@ -111,6 +119,13 @@ fn untitled_work_root() -> PathBuf {
 }
 
 pub struct AppState {
+    pub operations: ops::Queue,
+    pub operations_error: Option<String>,
+    pub show_jobs: bool,
+    document_identity: String,
+    queue_relocation: Option<PathBuf>,
+    /// Consumed one-shot requests cannot be resurrected by graph history.
+    consumed_actions: HashSet<(NodeId, String)>,
     pub registry: Registry,
     pub graph: Graph,
     /// Selected nodes in click order; the last one is the primary.
@@ -177,7 +192,14 @@ impl AppState {
     pub fn new(registry: Registry) -> Self {
         let mut graph = Graph::new();
         graph.work_root = Some(untitled_work_root());
+        let document_identity = graph.work_root.as_ref().unwrap().to_string_lossy().into_owned();
         Self {
+            operations: ops::Queue::default(),
+            operations_error: None,
+            show_jobs: false,
+            document_identity,
+            queue_relocation: None,
+            consumed_actions: HashSet::new(),
             shared_registry: Arc::new(registry.clone()),
             registry,
             graph,
@@ -218,6 +240,66 @@ impl AppState {
         self.revision += 1;
         self.edits += 1;
         self.dirty = true;
+    }
+
+    /// Monotonic document revision, including same-content undo/new/open.
+    pub fn document_revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// New/Open replaces the identity even when the new graph is identical.
+    pub fn document_identity(&self) -> &str {
+        &self.document_identity
+    }
+
+    /// Atomic promotion adapter. Callers still enforce their reviewed effects
+    /// and asset scope. This check rejects stale proposals and enabled actions.
+    pub fn apply_agent_proposal(&mut self, base_revision: u64, base_json: &str, proposed: &str) -> Result<(), String> {
+        if self.document_revision() != base_revision || self.graph.to_json() != base_json {
+            return Err("proposal is stale; review it against the current document".into());
+        }
+        let mut graph = Graph::from_json(proposed).map_err(|e| e.to_string())?;
+        for node in graph.nodes.values() {
+            let info = self.registry.info(&node.type_id).ok_or("proposal contains an unknown node type")?;
+            if info.params.iter().any(|spec| spec.action && matches!(node.params.get(&spec.name), Some(ParamValue::Bool(true)))) {
+                return Err("proposal contains an enabled external action; review and start it explicitly".into());
+            }
+        }
+        graph.work_root = self.graph.work_root.clone();
+        graph.scene_dir = self.graph.scene_dir.clone();
+        graph.held = self.graph.held.clone();
+        graph.held.retain(|id, _| graph.nodes.contains_key(id));
+        self.checkpoint();
+        self.graph = graph;
+        self.last_checkpoint = None;
+        self.prune();
+        self.touch();
+        Ok(())
+    }
+
+    /// Configure an existing program group without replaying pending Run
+    /// switches. Settings uses one undo step and never cooks or probes here.
+    #[allow(dead_code)] // F wires this adapter after the isolated branches merge.
+    pub fn configure_tool_path(&mut self, tool: &str, path: &str) -> Result<usize, String> {
+        if self.cook_status().is_some_and(|status| status.busy) {
+            return Err("wait for the cook worker to stop before changing a program path".into());
+        }
+        let targets = self.external_tools().into_iter().find(|group| group.tool == tool)
+            .ok_or("this program has no configurable node path in the current scene")?.nodes;
+        let mut actions = Vec::new();
+        for (id, _, _) in &targets {
+            let Some(info) = self.info(*id) else { continue; };
+            for spec in &info.params {
+                if spec.action && matches!(self.graph.nodes[id].params.get(&spec.name), Some(ParamValue::Bool(true))) {
+                    actions.push((*id, spec.name.clone()));
+                }
+            }
+        }
+        if actions.is_empty() && targets.iter().all(|(_, _, current)| current == path) { return Ok(0); }
+        Ok(self.as_one_undo_step(|state| {
+            for (id, name) in actions { state.set_param_silent(id, &name, ParamValue::Bool(false)); }
+            state.set_tool_path(tool, path)
+        }))
     }
 
     /// Number of scene edits so far (see the `edits` field).
@@ -308,8 +390,10 @@ impl AppState {
 
     /// Replace the scene with `json` as one undo step (an agent run's result).
     pub fn apply_graph_json(&mut self, json: &str) {
-        self.checkpoint();
-        self.restore(json);
+        let base = self.graph.to_json();
+        if let Err(error) = self.apply_agent_proposal(self.document_revision(), &base, json) {
+            self.error_text(format!("proposal refused: {error}"));
+        }
     }
 
     fn restore(&mut self, json: &str) {
@@ -317,6 +401,15 @@ impl AppState {
             Ok(mut g) => {
                 g.work_root = self.graph.work_root.clone();
                 g.scene_dir = self.graph.scene_dir.clone();
+                g.held = self.graph.held.clone();
+                g.held.retain(|id, _| g.nodes.contains_key(id));
+                for (id, name) in &self.consumed_actions {
+                    let armed_action = g.nodes.get(id).is_some_and(|node| {
+                        matches!(node.params.get(name), Some(ParamValue::Bool(true)))
+                            && self.registry.info(&node.type_id).is_some_and(|info| info.params.iter().any(|spec| spec.action && spec.name == *name))
+                    });
+                    if armed_action { let _ = g.set_param(*id, name, ParamValue::Bool(false)); }
+                }
                 // Nodes the undo did not touch keep their cooked results
                 // (and an action that ran is not started again).
                 let old = std::mem::replace(&mut self.graph, g);
@@ -711,7 +804,9 @@ impl AppState {
             }
         }
         self.checkpoint_coalesced(&format!("param:{id}:{name}"), now);
-        let _ = self.graph.set_param(id, name, value);
+        let explicitly_armed = matches!(&value, ParamValue::Bool(true));
+        let applied = self.graph.set_param(id, name, value).is_ok();
+        if applied && explicitly_armed { self.consumed_actions.remove(&(id, name.to_string())); }
         self.last_edit = Some(Instant::now());
         self.touch();
     }
@@ -719,7 +814,9 @@ impl AppState {
     /// Set a parameter without an undo step (the caller checkpointed, e.g.
     /// at the start of a viewport drag).
     pub fn set_param_silent(&mut self, id: NodeId, name: &str, value: ParamValue) {
+        let explicitly_armed = matches!(&value, ParamValue::Bool(true));
         if self.graph.set_param(id, name, value).is_ok() {
+            if explicitly_armed { self.consumed_actions.remove(&(id, name.to_string())); }
             self.last_edit = Some(Instant::now());
             self.touch();
         }
@@ -875,63 +972,87 @@ impl AppState {
             }
         }
         self.finish_job(true);
-        if self.cooked_revision == self.revision {
-            return;
-        }
-        let mut graph = self.job_graph();
+        if self.cooked_revision == self.revision { return; }
+        let (run_id, mut graph) = match self.prepare_operation() {
+            Ok(prepared) => prepared,
+            Err(e) => { self.operation_error(e); return; }
+        };
         let ids: Vec<NodeId> = graph.nodes.keys().copied().collect();
-        let results = graph.cook_many(&self.registry, &ids, None, &mut |_| {});
+        let mut entered = Vec::new();
+        let results = graph.cook_many(&self.registry, &ids, None, &mut |id| entered.push(id));
+        for (index, id) in entered.into_iter().enumerate() {
+            let observed = self.operations.observe(&run_id, id, index + 1);
+            self.record_operation_result(observed);
+        }
+        self.complete_operation(&run_id, &results, false, true);
         self.graph.absorb_cache(graph);
         self.apply_results(results);
         self.cooked_revision = self.revision;
         self.stopped_revision = None;
     }
 
-    /// Advance the background cook; call once per frame. Collects a
-    /// finished cook, cancels one the scene has moved past and starts a new
-    /// one when the results are out of date. Returns true while a cook runs.
+    /// Advance the one worker and its durable FIFO intents. Queued document
+    /// identities are checked again at dispatch; superseded work is interrupted.
     pub fn cook_step(&mut self) -> bool {
+        self.collect_operation_events();
         self.finish_job(false);
         if let Some(job) = &self.job {
+            let id = job.run_id.clone();
             if job.revision != self.revision {
                 job.cancel.store(true, Ordering::Relaxed);
+                let observed = self.operations.request_cancel(&id, "document changed; cancellation requested");
+                self.record_operation_result(observed);
             }
+            let observed = self.operations.stopping(&id);
+            self.record_operation_result(observed);
             return true;
         }
-        // Writers held back during an edit write once it settles.
         let editing = self.editing();
         if self.writes_pending && !editing {
             self.writes_pending = false;
             self.revision += 1;
         }
-        // A file the scene reads changed on disk: cook its readers again
-        // (their signatures include the files' size and time stamp).
         if self.files_checked.is_none_or(|t| t.elapsed() >= FILES_POLL) {
             self.files_checked = Some(Instant::now());
             if self.graph.read_files_stamp_checked(&self.registry).is_none_or(|stamp|stamp != self.files_stamp) {
                 self.revision += 1;
             }
         }
-        if self.cooked_revision == self.revision || self.stopped_revision == Some(self.revision) {
+        if let Err(e) = self.ensure_operations() {
+            self.operation_error(e);
             return false;
         }
-        let mut graph = self.job_graph();
+        if self.operations.recovery_required || self.stopped_revision == Some(self.revision) {
+            return false;
+        }
+        let queued = self.operations.next_pending().is_some();
+        if self.cooked_revision == self.revision && !queued { return false; }
+        let (run_id, mut graph) = match self.prepare_operation() {
+            Ok(prepared) => prepared,
+            Err(e) => { self.operation_error(e); return false; }
+        };
+        if queued {
+            // Verify the pending identity before discarding derived File cache.
+            graph.invalidate_all();
+            self.cache_epoch += 1;
+        }
         graph.defer_writes = editing;
         self.files_stamp = graph.read_files_stamp(&self.registry);
         let ids: Vec<NodeId> = graph.nodes.keys().copied().collect();
         let registry = self.shared_registry.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(CookProgress::default()));
+        let (sender, events) = std::sync::mpsc::channel();
         let (stop, shared) = (cancel.clone(), progress.clone());
         let spawned = std::thread::Builder::new().name("vernon-cook".into()).spawn(move || {
             let mut graph = graph;
             let names: HashMap<NodeId, String> = graph.nodes.iter().map(|(id, n)| (*id, n.name.clone())).collect();
-            // Stopping the cook also stops a program a node is running.
             let results = vernon_core::process::with_cancel(stop.clone(), || {
                 graph.cook_many(&registry, &ids, Some(&stop), &mut |id| {
                     if let Ok(mut p) = shared.lock() {
                         p.cooked += 1;
                         p.current = names.get(&id).cloned();
+                        let _ = sender.send((id, p.cooked));
                     }
                 })
             });
@@ -940,21 +1061,198 @@ impl AppState {
         match spawned {
             Ok(handle) => {
                 self.job = Some(CookJob {
+                    document_identity: self.document_identity.clone(),
+                    run_id, events,
                     revision: self.revision,
                     epoch: self.cache_epoch,
-                    cancel,
-                    progress,
-                    started: Instant::now(),
-                    handle,
+                    cancel, progress, started: Instant::now(), handle,
                 });
                 true
             }
             Err(e) => {
-                self.error_text(format!("cannot start a cook thread ({e}); cooking here"));
-                self.cook_all();
+                let result = self.operations.finish(&run_id, ops::Status::Failed, &format!("cannot start cook worker: {e}"), Vec::new(), false);
+                self.record_operation_result(result);
+                self.stopped_revision = Some(self.revision);
+                self.error_text(format!("cannot start a cook thread: {e}"));
                 false
             }
         }
+    }
+
+    fn operation_error(&mut self, error: String) {
+        if self.operations_error.as_ref() != Some(&error) {
+            self.error_text(format!("operation records unavailable: {error}"));
+        }
+        self.operations_error = Some(error);
+        if let Some(job) = &self.job { job.cancel.store(true, Ordering::Relaxed); }
+        self.stopped_revision = Some(self.revision);
+    }
+
+    fn record_operation_result(&mut self, result: Result<(), String>) {
+        if let Err(e) = result { self.operation_error(e); }
+    }
+
+    fn refresh_operation_protection(&mut self) {
+        let sources = self.source_paths();
+        self.operations.set_protected_sources(sources);
+    }
+
+    fn ensure_operations(&mut self) -> Result<(), String> {
+        self.refresh_operation_protection();
+        let root = self.graph.work_root.clone().ok_or("scene has no work directory")?;
+        let expected = root.join("operations");
+        self.validate_output_path(&expected)?;
+        if self.operations.root() != Some(expected.as_path()) {
+            // A replaced scene still owns the old worker until its join.
+            if self.job.is_some() { return Ok(()); }
+            self.operations = ops::Queue::open_protected(&root, self.source_paths())?;
+            self.refresh_operation_protection();
+            self.operations_error = None;
+        }
+        let secrets = self.graph.nodes.values().flat_map(|node| node.params.0.iter())
+            .filter_map(|(name, value)| match value {
+                ParamValue::Str(value) if ["key", "token", "password", "secret", "credential", "authorization"].iter().any(|word| name.to_lowercase().contains(word)) => Some(value.clone()),
+                _ => None,
+            }).collect();
+        self.operations.set_secrets(secrets);
+        Ok(())
+    }
+
+    /// Queue the current document explicitly; actions are never replayed from
+    /// a saved record. The caller must set any one-shot Run parameter anew.
+    pub fn queue_unavailable_reason(&self) -> Option<&'static str> {
+        if self.path.is_none() {
+            return Some("save the scene before queuing so its work directory can be found after restart");
+        }
+        let current_root = self.graph.work_root.as_ref().map(|root| root.join("operations"));
+        if self.job.is_some() && self.operations.root() != current_root.as_deref() {
+            return Some("previous scene or work directory is still stopping; queue after its worker exits");
+        }
+        None
+    }
+
+    pub fn queue_cook(&mut self, parent_run_id: Option<String>) -> Result<String, String> {
+        if let Some(reason) = self.queue_unavailable_reason() { return Err(reason.into()); }
+        self.enqueue_current_cook(parent_run_id)
+    }
+
+    fn enqueue_current_cook(&mut self, parent_run_id: Option<String>) -> Result<String, String> {
+        self.ensure_operations()?;
+        self.files_stamp = self.graph.read_files_stamp(&self.registry);
+        self.files_checked = Some(Instant::now());
+        let identity = self.operation_identity();
+        let sources = self.source_paths().into_iter().map(ops::SourceIdentity::read).collect();
+        let external = self.graph.nodes.values().any(|node| self.registry.info(&node.type_id).is_some_and(|info| info.params.iter().any(|spec| spec.action && matches!(node.params.get(&spec.name), Some(ParamValue::Bool(true))))));
+        let id = self.operations.enqueue(self.revision, identity, sources, self.graph.nodes.keys().copied().collect(), parent_run_id, external)?;
+        self.stopped_revision = None;
+        self.operations_error = None;
+        Ok(id)
+    }
+
+    pub fn cancel_operation(&mut self, id: &str) -> Result<(), String> {
+        self.refresh_operation_protection();
+        let current_identity = self.operation_identity();
+        let cancelled_current_intent = self.operations.get(id).is_some_and(|record| record.state == ops::Status::Pending && record.document_revision == self.revision && record.identity.starts_with(&format!("{}:", ops::fingerprint(self.document_identity().as_bytes()))));
+        let another_current_intent = self.operations.records.iter().any(|record| record.run_id != id && record.state == ops::Status::Pending && record.identity == current_identity);
+        if cancelled_current_intent && !another_current_intent {
+            // A cancelled queued Run must not fall through to the automatic
+            // cook path. Consume its one-shot flags without executing them.
+            let mut actions = Vec::new();
+            for (node_id, node) in &self.graph.nodes {
+                let Some(info) = self.registry.info(&node.type_id) else { continue; };
+                for spec in &info.params {
+                    if spec.action && matches!(node.params.get(&spec.name), Some(ParamValue::Bool(true))) {
+                        actions.push((*node_id, spec.name.clone()));
+                    }
+                }
+            }
+            for (node, name) in actions {
+                let _ = self.graph.set_param(node, &name, ParamValue::Bool(false));
+                self.consumed_actions.insert((node, name));
+            }
+            self.stopped_revision = Some(self.revision);
+        }
+        if let Some(job) = self.job.as_ref().filter(|job| job.run_id == id) {
+            job.cancel.store(true, Ordering::Relaxed);
+            if job.document_identity == self.document_identity { self.stopped_revision = Some(self.revision); }
+        }
+        let result = self.operations.request_cancel(id, "user requested cancellation; partial outputs are retained");
+        if let Err(error) = &result { self.operation_error(error.clone()); }
+        result
+    }
+
+    fn operation_identity(&self) -> String {
+        let mut graph = self.graph.clone();
+        for node in graph.nodes.values_mut() {
+            for (name, value) in &mut node.params.0 {
+                if ["key", "token", "password", "secret", "credential", "authorization"].iter().any(|word| name.to_lowercase().contains(word))
+                    && matches!(value, ParamValue::Str(_))
+                {
+                    *value = ParamValue::Str("[redacted]".into());
+                }
+            }
+        }
+        format!("{}:{}:{}:{}", ops::fingerprint(self.document_identity().as_bytes()), ops::fingerprint(graph.to_json().as_bytes()), self.document_revision(), self.graph.read_files_stamp(&self.registry))
+    }
+
+    fn prepare_operation(&mut self) -> Result<(String, Graph), String> {
+        self.ensure_operations()?;
+        let identity = self.operation_identity();
+        let run_id = loop {
+            let Some(record) = self.operations.next_pending() else { break self.enqueue_current_cook(None)?; };
+            let id = record.run_id.clone();
+            if record.document_revision == self.revision && record.identity == identity { break id; }
+            self.operations.finish(&id, ops::Status::Interrupted, "queued document or sources changed; explicitly queue the current document again", Vec::new(), false)?;
+        };
+        let directory = self.operations.get(&run_id).ok_or("operation record missing")?.output.work_directory.clone();
+        self.validate_output_path(&directory)?;
+        let mut graph = self.job_graph();
+        graph.work_root = Some(directory);
+        self.operations.start(&run_id)?;
+        Ok((run_id, graph))
+    }
+
+    fn collect_operation_events(&mut self) {
+        self.refresh_operation_protection();
+        let Some(job) = &self.job else { return; };
+        let id = job.run_id.clone();
+        let events: Vec<_> = job.events.try_iter().collect();
+        for (node_id, entered) in events {
+            let result = self.operations.observe(&id, node_id, entered);
+            self.record_operation_result(result);
+        }
+    }
+
+    fn complete_operation(&mut self, id: &str, results: &[(NodeId, CookResult<Vec<Data>>)], cancelled: bool, fresh: bool) {
+        self.refresh_operation_protection();
+        let errors = results.iter().filter_map(|(node, result)| result.as_ref().err().map(|error| format!("node {node}: {error}"))).collect::<Vec<_>>();
+        let external = self.operations.get(id).is_some_and(|record| record.external_actions);
+        let cleanup_failed = errors.iter().any(|e| e.contains("cleanup failed"));
+        let state = if cleanup_failed { ops::Status::CleanupFailed } else if cancelled { ops::Status::Cancelled } else if errors.is_empty() { ops::Status::Succeeded } else { ops::Status::Failed };
+        let mut paths = Vec::new();
+        let mut reports = Vec::new();
+        for (node, result) in results {
+            if let Ok(data) = result {
+                for output in data {
+                    match output {
+                        Data::File(path) => paths.push(path.clone()),
+                        Data::Report(report) => reports.push((*node, report.as_ref().clone())),
+                        _ => {},
+                    }
+                }
+            }
+        }
+        paths.sort(); paths.dedup();
+        let mut message = if cancelled {
+            if external { "cook worker joined; external descendant cleanup is unverified".to_string() }
+            else { "cook worker joined after cancellation; partial outputs retained".to_string() }
+        } else if !fresh { "worker finished for an older document; results were not applied".into() }
+        else { "cook worker finished; execution outcome does not certify report gates".into() };
+        if !errors.is_empty() { message.push('\n'); message.push_str(&errors.join("\n")); }
+        let result = self.operations.attach_reports(id, reports);
+        self.record_operation_result(result);
+        let result = self.operations.finish(id, state, &message, paths, fresh && !cancelled);
+        self.record_operation_result(result);
     }
 
     /// True while parameter edits keep coming (a drag or typing): file
@@ -977,10 +1275,10 @@ impl AppState {
     /// Stop the running cook after the node it is on; the results stay out
     /// of date until the next edit.
     pub fn stop_cook(&mut self) {
-        if let Some(job) = &self.job {
-            job.cancel.store(true, Ordering::Relaxed);
-            self.stopped_revision = Some(self.revision);
-            self.info_text("cook stopped; results are out of date until the next change");
+        if let Some(id) = self.job.as_ref().map(|job| job.run_id.clone()) {
+            let result = self.cancel_operation(&id);
+            self.record_operation_result(result);
+            self.info_text("cancellation requested; waiting for the cook worker to stop");
         }
     }
 
@@ -993,7 +1291,7 @@ impl AppState {
         Some(CookStatus {
             busy: self.job.is_some(),
             stale,
-            stopped: self.stopped_revision == Some(self.revision),
+            stopped: self.stopped_revision == Some(self.revision) || self.job.as_ref().is_some_and(|job| job.cancel.load(Ordering::Relaxed)),
             progress: self
                 .job
                 .as_ref()
@@ -1005,37 +1303,63 @@ impl AppState {
 
     /// Collect the background cook if it finished (or wait for it).
     fn finish_job(&mut self, wait: bool) {
+        self.refresh_operation_protection();
         let Some(job) = self.job.take() else { return };
         if !wait && !job.handle.is_finished() {
             self.job = Some(job);
             return;
         }
         let cancelled = job.cancel.load(Ordering::Relaxed);
-        match job.handle.join() {
+        let result = job.handle.join();
+        for (node_id, entered) in job.events.try_iter() {
+            let observed = self.operations.observe(&job.run_id, node_id, entered);
+            self.record_operation_result(observed);
+        }
+        match result {
             Ok((graph, results)) => {
-                if !cancelled && graph.deferred_writes() > 0 {
+                let fresh = job.revision == self.revision && job.epoch == self.cache_epoch;
+                self.complete_operation(&job.run_id, &results, cancelled, fresh);
+                if !cancelled && fresh && graph.deferred_writes() > 0 {
                     self.writes_pending = true;
                 }
-                if job.epoch == self.cache_epoch {
+                if fresh {
                     self.graph.absorb_cache(graph);
                 }
-                if !cancelled {
-                    // Newer than what is shown even when the scene moved on.
+                // Older revisions are diagnostic history, never document data.
+                if !cancelled && fresh {
                     self.apply_results(results);
-                    if job.revision == self.revision {
-                        self.cooked_revision = job.revision;
-                    }
+                    self.cooked_revision = job.revision;
                 }
             }
-            Err(_) => self.error_text("the cook thread stopped unexpectedly"),
+            Err(_) => {
+                let observed = self.operations.finish(&job.run_id, ops::Status::Failed, "cook worker panicked; partial outputs retained and external cleanup unverified", Vec::new(), false);
+                self.record_operation_result(observed);
+                self.stopped_revision = Some(self.revision);
+                self.error_text("the cook thread stopped unexpectedly");
+            }
+        }
+        if let Some(root) = self.queue_relocation.take() {
+            let observed = self.operations.relocate(&root);
+            self.record_operation_result(observed);
         }
     }
 
-    /// Forget a running cook without waiting (the scene it cooks is gone).
-    /// Its thread ends after the node it is on.
+    /// Keep ownership while a replaced scene's worker is stopping. The new
+    /// scene remains editable, but cannot dispatch a second worker before join.
     fn discard_job(&mut self) {
-        if let Some(job) = self.job.take() {
+        self.refresh_operation_protection();
+        if let Some(job) = &self.job {
+            let id = job.run_id.clone();
             job.cancel.store(true, Ordering::Relaxed);
+            let observed = self.operations.request_cancel(&id, "scene replaced; waiting for old worker termination");
+            self.record_operation_result(observed);
+            let observed = self.operations.stopping(&id);
+            self.record_operation_result(observed);
+        }
+        let pending = self.operations.records.iter().filter(|record| record.state == ops::Status::Pending).map(|record| record.run_id.clone()).collect::<Vec<_>>();
+        for id in pending {
+            let observed = self.operations.finish(&id, ops::Status::Interrupted, "scene replaced before this queued intent started", Vec::new(), false);
+            self.record_operation_result(observed);
         }
     }
 
@@ -1078,6 +1402,7 @@ impl AppState {
             for spec in info.params.iter().filter(|s| s.action) {
                 if matches!(node.params.get(&spec.name), Some(ParamValue::Bool(true))) {
                     node.params.set(&spec.name, ParamValue::Bool(false));
+                    self.consumed_actions.insert((*id, spec.name.clone()));
                     started.push((*id, spec.name.clone(), spec.label.clone(), node.name.clone()));
                 }
             }
@@ -1088,12 +1413,18 @@ impl AppState {
                 let _ = job.set_param(id, &param, ParamValue::Bool(true));
                 // Start it even when these inputs ran before.
                 job.invalidate(id);
-                self.info_text(format!("{name}: {label} started"));
+                self.info_text(format!("{name}: {label} requested"));
             } else {
                 self.trust_prompt = true;
                 self.error_text(format!(
                     "{name}: {label} refused because this scene is not trusted yet (File > Trust Scene)"
                 ));
+            }
+        }
+        for (id, path) in self.outside_writes() {
+            let resolved = self.graph.resolve_path(&path, true);
+            if let Err(error) = self.validate_output_path(Path::new(&resolved)) {
+                job.held.insert(id, error);
             }
         }
         if !self.trusted {
@@ -1201,6 +1532,13 @@ impl AppState {
         self.discard_job();
         self.graph = Graph::new();
         self.graph.work_root = Some(untitled_work_root());
+        self.document_identity = self.graph.work_root.as_ref().unwrap().to_string_lossy().into_owned();
+        if self.job.is_none() {
+            self.operations = ops::Queue::default();
+            self.operations_error = None;
+        }
+        self.queue_relocation = None;
+        self.consumed_actions.clear();
         self.trusted = true;
         self.trust_prompt = false;
         self.stopped_revision = None;
@@ -1298,6 +1636,14 @@ impl AppState {
     }
 
     pub fn save(&mut self, path: &Path) -> Result<(), String> {
+        self.validate_output_path(path)?;
+        let destination_root = scene_work_root(path);
+        self.validate_output_path(&destination_root.join("operations"))?;
+        let destination_manifest = destination_root.join("operations/queue.json");
+        if self.operations.root() != Some(destination_root.join("operations").as_path()) && destination_manifest.exists() {
+            return Err("destination already has operation history; open it or choose another scene name".into());
+        }
+        self.scene.protected_sources.extend(self.source_paths());
         let text = self.to_vrn()?;
         write_atomic(path, text.as_bytes())?;
         // the crash-recovery copy is stale once the scene itself is on disk
@@ -1308,6 +1654,13 @@ impl AppState {
         // relative file parameters resolve against its folder.
         self.graph.work_root = Some(scene_work_root(path));
         self.graph.scene_dir = scene_dir(path);
+        if self.operations.root().is_some() {
+            if let Some(job) = &self.job {
+                if job.document_identity == self.document_identity { self.queue_relocation = self.graph.work_root.clone(); }
+            } else {
+                self.operations.relocate(self.graph.work_root.as_ref().unwrap())?;
+            }
+        }
         self.dirty = false;
         self.info_text(format!("saved {}", path.display()));
         Ok(())
@@ -1326,6 +1679,7 @@ impl AppState {
     /// left alone: the user's own file is only written by Save.
     pub fn autosave(&self) -> Result<PathBuf, String> {
         let p = self.autosave_path();
+        self.validate_output_path(&p)?;
         write_atomic(&p, self.to_vrn()?.as_bytes())?;
         Ok(p)
     }
@@ -1336,12 +1690,15 @@ impl AppState {
         self.path = Some(path.to_path_buf());
         self.graph.work_root = Some(scene_work_root(path));
         self.graph.scene_dir = scene_dir(path);
+        self.scene.protected_sources.extend(self.source_paths());
+        if let Err(error) = self.ensure_operations() { self.operation_error(error); }
         self.info_text(format!("opened {}", path.display()));
         Ok(())
     }
 
     /// Add an import node reading `path` as a new object.
     pub fn import(&mut self, path: &Path) -> Result<NodeId, String> {
+        self.scene.protected_sources.insert(std::path::absolute(path).map_err(|e| e.to_string())?);
         self.clear_selection();
         let id = self.create("geo.file_read")?;
         let _ = self
@@ -1351,8 +1708,28 @@ impl AppState {
         Ok(id)
     }
 
+    /// Known file/directory inputs plus originals remembered across node deletion.
+    pub fn source_paths(&self) -> Vec<PathBuf> {
+        let mut paths = self.scene.protected_sources.clone();
+        for node in self.graph.nodes.values() {
+            let Some(info) = self.registry.info(&node.type_id) else { continue; };
+            for spec in &info.params {
+                if let ParamKind::Path { save: false, default, .. } = &spec.kind {
+                    let value = match node.params.get(&spec.name) { Some(ParamValue::Str(value)) => value, _ => default };
+                    if !value.trim().is_empty() { paths.insert(PathBuf::from(self.graph.resolve_path(value, false))); }
+                }
+            }
+        }
+        paths.into_iter().collect()
+    }
+
+    pub fn validate_output_path(&self, path: &Path) -> Result<(), String> {
+        ops::reject_source_alias(path, &self.source_paths())
+    }
+
     /// Write the primary selection's displayed geometry.
     pub fn export(&mut self, path: &Path) -> Result<(), String> {
+        self.validate_output_path(path)?;
         let id = self.primary().ok_or("select an object to export")?;
         if self.job.is_some() {
             return Err("still cooking; export when the status bar shows the cook has finished".into());
@@ -1384,15 +1761,27 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     let name = path.file_name().ok_or_else(|| format!("{}: not a file path", path.display()))?;
     let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(".{}.{}.tmp", name.to_string_lossy(), std::process::id()));
-    let res = std::fs::File::create(&tmp)
-        .and_then(|mut f| f.write_all(bytes).and_then(|()| f.sync_all()))
-        .and_then(|()| std::fs::rename(&tmp, path));
-    if let Err(e) = res {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(format!("{}: {e}", path.display()));
+    static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
+    for attempt in 0..16 {
+        let suffix = if attempt == 0 { String::new() } else { format!(".{}", NEXT_TEMP.fetch_add(1, Ordering::Relaxed)) };
+        let tmp = dir.join(format!(".{}.{}{suffix}.tmp", name.to_string_lossy(), std::process::id()));
+        let mut file = match std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        };
+        let written = file.write_all(bytes).and_then(|()| file.sync_all());
+        drop(file);
+        let result = written.and_then(|()| std::fs::rename(&tmp, path));
+        if let Err(error) = result {
+            // This invocation created the temp. A colliding pre-existing
+            // entry was never opened, truncated or removed.
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("{}: {error}", path.display()));
+        }
+        return Ok(());
     }
-    Ok(())
+    Err(format!("{}: temporary file names are occupied; existing files were preserved", path.display()))
 }
 
 #[cfg(test)]
@@ -1841,9 +2230,16 @@ vertex a b c
         let mut s = state();
         let solve = s.create("cfd.solve_steady").unwrap();
         s.set_param(solve, "run", ParamValue::Bool(true), 0.0);
+        s.checkpoint(); // A history snapshot containing the pending request.
         s.cook_all();
         assert_eq!(s.graph.nodes[&solve].params.get("run"), Some(&ParamValue::Bool(false)));
-        assert!(s.log.iter().any(|l| l.text.contains("Run now started")));
+        assert!(s.log.iter().any(|l| l.text.contains("Run now requested")));
+        assert!(s.undo());
+        assert_eq!(s.graph.nodes[&solve].params.get("run"), Some(&ParamValue::Bool(false)), "undo must not replay a consumed action");
+        assert!(s.redo());
+        assert_eq!(s.graph.nodes[&solve].params.get("run"), Some(&ParamValue::Bool(false)));
+        s.set_param_silent(solve, "run", ParamValue::Bool(true));
+        assert_eq!(s.graph.nodes[&solve].params.get("run"), Some(&ParamValue::Bool(true)), "explicit requests remain available");
         // Saved on by hand: the file opens with it off.
         s.graph.nodes.get_mut(&solve).unwrap().params.set("run", ParamValue::Bool(true));
         let text = s.to_vrn().unwrap();
@@ -1937,5 +2333,352 @@ vertex a b c
         assert_eq!(t.graph.work_root, Some(dir.join("panel.vrn.work")));
         assert!(t.trusted, "a scene with nothing to start or write is trusted");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod operations_regression_tests {
+    use super::*;
+
+    #[test]
+    fn export_refuses_import_original_before_any_write() {
+        let dir = std::env::temp_dir().join(format!("vernon-ops-source-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("original.obj");
+        let original = b"# imported original\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+        std::fs::write(&path, original).unwrap();
+        let mut state = AppState::new(crate::registry::build_registry());
+        state.import(&path).unwrap();
+        state.cook_all();
+        assert!(state.export(&path).is_err(), "export must protect imported originals");
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+    }
+}
+
+
+#[cfg(test)]
+mod durable_operation_tests {
+    use super::*;
+    use vernon_graph::{NodeOp, PortSpec, Stage};
+    use std::sync::Condvar;
+
+    struct BlockingNode {
+        entered: Arc<AtomicBool>,
+        release: Arc<(Mutex<bool>, Condvar)>,
+    }
+    impl NodeOp for BlockingNode {
+        fn info(&self) -> NodeTypeInfo {
+            NodeTypeInfo::new("test.blocking", "Blocking test", Stage::Geometry)
+                .output(PortSpec::new("file", DataKind::File))
+        }
+        fn cook(&self, ctx: &vernon_graph::CookContext, _: &[Option<Data>], _: &vernon_graph::Params) -> CookResult<Vec<Data>> {
+            std::fs::create_dir_all(&ctx.work_dir).unwrap();
+            let partial = ctx.work_dir.join("partial.txt");
+            std::fs::write(&partial, "retained diagnostic").unwrap();
+            self.entered.store(true, Ordering::SeqCst);
+            let (lock, wake) = &*self.release;
+            let held = lock.lock().unwrap();
+            let _held = wake.wait_while(held, |ready| !*ready).unwrap();
+            Ok(vec![Data::File(partial)])
+        }
+    }
+    type Blocked = (AppState, NodeId, Arc<(Mutex<bool>, Condvar)>);
+    fn blocked_state() -> Blocked {
+        let entered = Arc::new(AtomicBool::new(false));
+        let release = Arc::new((Mutex::new(false), Condvar::new()));
+        let mut registry = crate::registry::build_registry();
+        registry.add(BlockingNode { entered: entered.clone(), release: release.clone() });
+        let mut state = AppState::new(registry);
+        let id = state.create("test.blocking").unwrap();
+        assert!(state.cook_step());
+        let until = Instant::now();
+        while !entered.load(Ordering::SeqCst) {
+            assert!(until.elapsed().as_secs() < 10);
+            std::thread::yield_now();
+        }
+        (state, id, release)
+    }
+    fn release_worker(release: &Arc<(Mutex<bool>, Condvar)>) {
+        let (lock, wake) = &**release;
+        *lock.lock().unwrap() = true;
+        wake.notify_all();
+    }
+
+    #[test]
+    fn cancellation_is_pending_until_the_native_worker_joins() {
+        let (mut state, _, release) = blocked_state();
+        let run = state.job.as_ref().unwrap().run_id.clone();
+        state.stop_cook();
+        assert_eq!(state.operations.get(&run).unwrap().state, ops::Status::CancellationRequested);
+        assert!(state.cook_status().unwrap().busy);
+        assert!(state.cook_step());
+        assert_eq!(state.operations.get(&run).unwrap().state, ops::Status::Stopping);
+        release_worker(&release);
+        state.finish_job(true);
+        let record = state.operations.get(&run).unwrap();
+        assert_eq!(record.state, ops::Status::Cancelled);
+        assert!(!record.output.actual_paths.is_empty());
+        assert!(record.output.actual_paths[0].is_file());
+        assert!(!record.output.promotable);
+        assert!(state.results.is_empty());
+    }
+
+    #[test]
+    fn an_uncancelled_old_revision_cannot_overwrite_the_current_document() {
+        let (mut state, id, release) = blocked_state();
+        let run = state.job.as_ref().unwrap().run_id.clone();
+        state.touch();
+        release_worker(&release);
+        // Join without a frame requesting cancellation: freshness still guards it.
+        state.finish_job(true);
+        assert!(state.outputs(id).is_none());
+        assert!(!state.operations.get(&run).unwrap().fresh);
+    }
+
+    #[test]
+    fn explicit_queue_runs_fifo_in_new_attempt_directories() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        state.create("geo.box").unwrap();
+        let scene = std::env::temp_dir().join(format!("vernon-ops-fifo-{}.vrn", std::process::id()));
+        // The test owns this name, and its work root starts unique per run.
+        let scene = scene.with_file_name(format!("vernon-ops-fifo-{}.vrn", ops::fingerprint(state.document_identity().as_bytes())));
+        state.save(&scene).unwrap();
+        let first = state.queue_cook(None).unwrap();
+        let second = state.queue_cook(Some(first.clone())).unwrap();
+        assert!(state.cook_step());
+        assert_eq!(state.job.as_ref().unwrap().run_id, first);
+        state.finish_job(true);
+        assert!(state.cook_step());
+        assert_eq!(state.job.as_ref().unwrap().run_id, second);
+        state.finish_job(true);
+        assert_eq!(state.operations.records.len(), 2);
+        assert!(state.operations.records.iter().all(|r| r.state == ops::Status::Succeeded));
+        assert_ne!(state.operations.records[0].output.work_directory, state.operations.records[1].output.work_directory);
+    }
+
+    #[test]
+    fn tool_configuration_rejects_busy_worker_without_mutation() {
+        let (mut state, _, release) = blocked_state();
+        let before = state.graph.to_json();
+        assert!(state.configure_tool_path("not configured", "tools/program").unwrap_err().contains("stop"));
+        assert_eq!(state.graph.to_json(), before);
+        release_worker(&release);
+        state.finish_job(true);
+    }
+
+    #[test]
+    fn scene_replacement_keeps_the_stopping_worker_until_join() {
+        let (mut state, _, release) = blocked_state();
+        let run = state.job.as_ref().unwrap().run_id.clone();
+        state.new_scene();
+        assert!(state.job.is_some());
+        assert!(state.cook_status().unwrap().stopped);
+        assert_eq!(state.operations.get(&run).unwrap().state, ops::Status::Stopping);
+        assert!(state.cook_step(), "new scene must wait for old worker termination");
+        release_worker(&release);
+        state.finish_job(true);
+        assert_eq!(state.operations.get(&run).unwrap().state, ops::Status::Cancelled);
+        assert!(state.results.is_empty());
+        assert!(state.graph.nodes.is_empty());
+    }
+
+    #[test]
+    fn proposal_revision_rejects_same_content_aba_and_preserves_trust_and_holds() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        let id = state.create("geo.box").unwrap();
+        let base = state.graph.to_json();
+        let revision = state.document_revision();
+        state.set_param(id, "size", ParamValue::Vec3(glam::DVec3::splat(7.0)), 0.0);
+        assert!(state.undo());
+        assert_eq!(state.graph.to_json(), base);
+        assert!(state.apply_agent_proposal(revision, &base, &base).is_err());
+        state.graph.held.insert(id, "held pending explicit review".into());
+        state.trusted = false;
+        let mut proposal = state.graph.clone();
+        proposal.nodes.get_mut(&id).unwrap().name = "reviewed".into();
+        let undo_count = state.undo.len();
+        state.apply_agent_proposal(state.document_revision(), &base, &proposal.to_json()).unwrap();
+        assert_eq!(state.undo.len(), undo_count + 1);
+        assert!(state.graph.held.contains_key(&id));
+        assert!(!state.trusted);
+        assert!(state.undo());
+        assert!(state.graph.held.contains_key(&id));
+        assert_eq!(state.graph.to_json(), base);
+        assert!(!state.trusted);
+        let identity = state.document_identity().to_owned();
+        let revision = state.document_revision();
+        state.new_scene();
+        assert_ne!(state.document_identity(), identity);
+        assert!(state.document_revision() > revision);
+    }
+}
+
+#[cfg(test)]
+mod operation_recovery_tests {
+    use super::*;
+    #[test]
+    fn saved_scene_discovers_interruption_and_requires_explicit_rerun() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        state.create("geo.box").unwrap();
+        let file = std::env::temp_dir().join(format!("vernon-ops-recover-{}.vrn", ops::fingerprint(state.document_identity().as_bytes())));
+        state.save(&file).unwrap();
+        let original = state.queue_cook(None).unwrap();
+        // Leave a pending intent, exactly what a restart must not replay.
+        drop(state);
+        let mut reopened = AppState::new(crate::registry::build_registry());
+        reopened.open(&file).unwrap();
+        assert!(reopened.operations.recovery_required);
+        assert_eq!(reopened.operations.get(&original).unwrap().state, ops::Status::Interrupted);
+        assert!(!reopened.cook_step());
+        assert!(reopened.job.is_none());
+        let rerun = reopened.queue_cook(Some(original.clone())).unwrap();
+        assert_ne!(rerun, original);
+        assert!(reopened.cook_step());
+        reopened.finish_job(true);
+        assert_eq!(reopened.operations.get(&rerun).unwrap().state, ops::Status::Succeeded);
+        assert_eq!(reopened.operations.get(&rerun).unwrap().parent_run_id, Some(original));
+    }
+
+    #[test]
+    fn untitled_durable_queue_is_disabled_without_losing_manual_cook() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        let node = state.create("geo.box").unwrap();
+        assert!(state.queue_cook(None).unwrap_err().contains("save"));
+        state.cook_all();
+        assert!(state.geometry(node).is_some());
+        assert_eq!(state.operations.records.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod queued_file_output_tests {
+    use super::*;
+    struct Writer;
+    impl vernon_graph::NodeOp for Writer {
+        fn info(&self) -> NodeTypeInfo {
+            NodeTypeInfo::new("test.versioned_writer", "Versioned test writer", vernon_graph::Stage::Geometry)
+                .output(vernon_graph::PortSpec::new("file", DataKind::File))
+        }
+        fn cook(&self, ctx: &vernon_graph::CookContext, _: &[Option<Data>], _: &vernon_graph::Params) -> CookResult<Vec<Data>> {
+            std::fs::create_dir_all(&ctx.work_dir).unwrap();
+            let path = ctx.work_dir.join("output.txt");
+            std::fs::write(&path, "actual product").unwrap();
+            Ok(vec![Data::File(path)])
+        }
+    }
+    #[test]
+    fn explicit_rerun_rechecks_identity_before_invalidating_derived_file_cache() {
+        let mut registry = crate::registry::build_registry();
+        registry.add(Writer);
+        let mut state = AppState::new(registry);
+        let id = state.create("test.versioned_writer").unwrap();
+        let scene = std::env::temp_dir().join(format!("vernon-ops-filequeue-{}.vrn", ops::fingerprint(state.document_identity().as_bytes())));
+        state.save(&scene).unwrap();
+        state.cook_all();
+        let old_path = match &state.outputs(id).unwrap()[0] { Data::File(path) => path.clone(), _ => unreachable!() };
+        let rerun = state.queue_cook(None).unwrap();
+        assert!(state.cook_step());
+        assert_eq!(state.job.as_ref().unwrap().run_id, rerun, "cache invalidation must not invalidate its own reviewed queue identity");
+        state.finish_job(true);
+        let new_path = match &state.outputs(id).unwrap()[0] { Data::File(path) => path.clone(), _ => unreachable!() };
+        assert_ne!(old_path, new_path);
+        assert!(new_path.to_string_lossy().contains(&rerun));
+        assert_eq!(std::fs::read_to_string(old_path).unwrap(), "actual product");
+    }
+}
+
+#[cfg(test)]
+mod tool_configuration_tests {
+    use super::*;
+    #[test]
+    fn configuration_disarms_existing_actions_in_exactly_one_undo_step() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        let node = state.create("fea.solve_external").unwrap();
+        state.set_param_silent(node, "run", ParamValue::Bool(true));
+        let tool = state.external_tools().into_iter().find(|group| group.nodes.iter().any(|(id, _, _)| *id == node)).unwrap();
+        let old = state.graph.to_json();
+        let undo = state.undo.len();
+        assert_eq!(state.configure_tool_path(&tool.tool, "tools/solver").unwrap(), 1);
+        assert_eq!(state.graph.nodes[&node].params.get("run"), Some(&ParamValue::Bool(false)));
+        assert_eq!(state.graph.nodes[&node].params.str("exe_path").unwrap(), "tools/solver");
+        assert_eq!(state.undo.len(), undo + 1);
+        assert!(state.undo());
+        assert_eq!(state.graph.to_json(), old);
+        let current = state.graph.nodes[&node].params.str("exe_path").unwrap().to_string();
+        let undo = state.undo.len();
+        assert_eq!(state.configure_tool_path(&tool.tool, &current).unwrap(), 0);
+        assert_eq!(state.graph.nodes[&node].params.get("run"), Some(&ParamValue::Bool(false)));
+        assert_eq!(state.undo.len(), undo + 1, "unchanged path still disarms action as one step");
+    }
+}
+
+#[cfg(test)]
+mod durable_source_guard_tests {
+    use super::*;
+    #[test]
+    fn imported_journal_survives_cook_and_save_without_mutation() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        let dir = std::env::temp_dir().join(format!("vernon-source-journal-{}", ops::fingerprint(state.document_identity().as_bytes())));
+        let scene = dir.join("scene.vrn");
+        let work = scene_work_root(&scene);
+        let journal = work.join("operations/queue.json");
+        std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
+        let original = br#"{"schema_version":1,"records":[],"recovery_required":false}"#;
+        std::fs::write(&journal, original).unwrap();
+        state.import(&journal).unwrap();
+        state.graph.work_root = Some(work.clone());
+        state.cook_all();
+        assert_eq!(std::fs::read(&journal).unwrap(), original);
+        assert!(state.operations_error.as_ref().unwrap().contains("source"));
+        assert!(!work.join("operations/queue.lock").exists());
+        assert!(state.save(&scene).is_err());
+        assert_eq!(std::fs::read(&journal).unwrap(), original);
+        assert!(!scene.exists());
+    }
+
+    #[test]
+    fn atomic_temp_collision_never_truncates_or_removes_original() {
+        let dir = std::env::temp_dir().join(format!("vernon-source-temp-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let original = dir.join("source.txt");
+        let target = dir.join("output.txt");
+        let collision = dir.join(format!(".output.txt.{}.tmp", std::process::id()));
+        std::fs::write(&original, "original bytes").unwrap();
+        std::fs::hard_link(&original, &collision).unwrap();
+        write_atomic(&target, b"new product").unwrap();
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "original bytes");
+        assert_eq!(std::fs::read_to_string(&collision).unwrap(), "original bytes");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "new product");
+        std::fs::remove_file(target).unwrap();
+        std::fs::remove_file(collision).unwrap();
+        std::fs::remove_file(original).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod pending_action_cancellation_tests {
+    use super::*;
+    #[test]
+    fn cancelled_pending_action_never_falls_through_to_automatic_execution() {
+        let mut state = AppState::new(crate::registry::build_registry());
+        let node = state.create("fea.solve_external").unwrap();
+        state.set_param_silent(node, "run", ParamValue::Bool(true));
+        state.checkpoint(); // Armed snapshot must not survive cancellation.
+        let scene = std::env::temp_dir().join(format!("vernon-pending-action-{}.vrn", ops::fingerprint(state.document_identity().as_bytes())));
+        state.save(&scene).unwrap();
+        let run = state.queue_cook(None).unwrap();
+        state.cancel_operation(&run).unwrap();
+        assert_eq!(state.operations.get(&run).unwrap().state, ops::Status::Cancelled);
+        assert_eq!(state.graph.nodes[&node].params.get("run"), Some(&ParamValue::Bool(false)));
+        assert!(!state.cook_step(), "cancelled intent must not spawn a replacement auto-cook");
+        assert!(state.job.is_none());
+        assert_eq!(state.operations.records.len(), 1);
+        assert!(state.undo());
+        assert_eq!(state.graph.nodes[&node].params.get("run"), Some(&ParamValue::Bool(false)), "undo cannot rearm a cancelled request");
+        assert!(state.redo());
+        assert_eq!(state.graph.nodes[&node].params.get("run"), Some(&ParamValue::Bool(false)));
     }
 }
