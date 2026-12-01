@@ -1,9 +1,10 @@
 # Vernon
 
 Open-source, node-based 3D toolkit for the **scan → surface → print → simulate**
-workflow used to design 3D-printed car body kits. Vernon has a familiar
-DCC-style interface (quad viewports, command panel, modifier stack) and a
-procedural node graph underneath. Every stage emits a numeric report
+workflow used to design 3D-printed car body kits. Vernon has a workspace with
+a left rail, one central viewport (Quad is a toggle), an Inspector / AI panel
+on the right and a guided workflow bar, with a procedural node graph
+underneath. The classic layout stays available as a setting. Every stage emits a numeric report
 (deviation percentile, bed-fit margin, CdA, safety factor, surface
 temperature vs heat-deflection temperature, lap time...) that the next stage
 checks.
@@ -165,9 +166,13 @@ the install options and how to uninstall.
 
 ### Basic use
 
-1. Open a scene: **Pipeline > Replace Scene with Demo**, or open a `.vrn` file.
-2. Each box is a node. Select one to edit its parameters in the command panel.
-   The viewports show the selected or display node's geometry.
+1. Open a scene: **Open the body-kit demo** on the Home page (or **Pipeline >
+   Replace Scene with Demo** in the ☰ menu), or open a `.vrn` file.
+2. Each box is a node. Select one to edit its parameters in the **Inspector**
+   on the right (Ctrl+J shows or hides it). The viewport shows the selected or
+   display node's geometry: keys 1–4 switch shaded, wireframe, colour by
+   attribute and deviation, F frames the selection, Alt+W toggles four views.
+   Ctrl+K searches every command.
 3. Cook the graph. Each node writes a report, and the gate summary lists
    every metric outside its limit. A failing gate means that step isn't
    ready for the next.

@@ -96,12 +96,22 @@ section 9 before you click anything.
 
 | Part | Where | What it is for |
 |---|---|---|
-| Menu bar | Top | **File**, **Edit**, **Create**, **Modifiers**, **Pipeline**, **Views**, **Help** |
-| Viewports | Centre | Four 3D views of the scene by default (the quad layout). Drag the middle mouse button to pan, hold Alt and drag with the middle button to orbit, and use the wheel to zoom about the cursor. Right-click for the viewport menu. |
-| Scene list | Left | One row per object. Each row shows the name, the gate state, the stage and the last run. Click a row to select it in the viewports too. A row you click in the scene list selects its object. |
-| Command panel | Right | Six tabs: **Create**, **Modify**, **Hierarchy**, **Motion**, **Display**, **Utilities**. **Modify** shows the parameters of the selected node. |
-| Time bar | Bottom | Only matters for animated results. You can ignore it for the tutorials. |
-| Status bar | Bottom | The last message, such as "Cook finished" or a warning. |
+| Header | Top | The ☰ menu holds every menu (**File**, **Edit**, **Create**, **Modifiers**, **Pipeline**, **Views**, **Help**). Next to it: where you are, the worst gate state, whether the results are up to date, and **Search commands… Ctrl+K**. |
+| Workflow bar | Below the header | The five steps **Define**, **Prepare**, **Process**, **Review**, **Deliver**, each with its state in words. A step is only complete when the current reports (and, for Deliver, an exported file) show it; clicking a step does not complete it. Also **Cook all**, **Settings** and **Setup**. |
+| Rail | Left | **Home**, **Workspace**, **Workflows** (the node graph), **Operations** (cook state, jobs and the log), **Settings**, plus **Scene** (the scene list) and **Review** (gates and reports). « hides it. |
+| Viewport | Centre | One 3D view by default; Alt+W switches to four views and back. Drag the middle mouse button to pan, hold Alt and drag with the middle button to orbit, and use the wheel to zoom about the cursor. Keys 1–4 switch shaded, wireframe, colour by attribute and deviation; F frames the selection (Alt+F is the front view). A small toolbar on the view has the same tools. Right-click for the viewport menu. |
+| Scene list | Left drawer (rail **Scene**) | One row per object. Each row shows the name, the gate state, the stage and the last run. A row you click in the scene list selects its object in the viewport too. |
+| Inspector / AI | Right | **Inspector** has the tabs **Add**, **Properties**, **Hierarchy**, **Study**, **Display**, **Utilities**. **Properties** shows the parameters of the selected node. **AI** is the optional chat panel. Ctrl+J shows or hides the panel; Tab hides the side panels so the viewport fills the window. |
+| Status bar | Bottom | The last message, such as "Cook finished" or a warning, the job summary, the selection and the grid size. |
+
+The classic layout (menu bar, ribbon, four views and the six-tab command
+panel) is still there: choose **Views > Workspace layout > Classic**, the
+Settings page, or start Vernon with `VERNON_WORKSPACE=legacy`. In the classic
+layout the parameters are on the **Modify** tab.
+
+Not finished yet: the guided workflow remembers its objective and delivery
+record only until you close Vernon, and the new layout has not yet been
+checked on screen at every UI scale.
 
 Windows you can open from the **Pipeline** menu:
 
@@ -123,7 +133,7 @@ and Ctrl+S to save.
 
 - A **node** does one job, such as reading a file, cutting a shape or
   calculating a drag estimate. It has parameters (numbers and options you can
-  change in **Modify**) and inputs and outputs (the wires in the Node Editor).
+  change in the **Inspector**) and inputs and outputs (the wires in the Node Editor).
 - **Cooking** means running the nodes in order, from the first to the last.
   Vernon keeps the result of each node. When you change one parameter, only
   that node and the nodes after it run again.
@@ -149,10 +159,10 @@ When a gate fails, do this:
 1. Open **Pipeline > Gate Dashboard**. It lists every gate, the stage it belongs
    to and the node that owns it. The row shows the value and the limit.
 2. Click the node's name in the dashboard. Vernon selects that node and opens
-   its parameters in **Modify**.
+   its parameters in the **Inspector** (**Modify** in the classic layout).
 3. Read the node's message and its **Next:** hint, if it has one. Hints are
-   plain steps such as "Set the File in the Modify tab, or use File > Import
-   Mesh."
+   plain steps such as "Set the File in the Inspector (legacy: Modify tab), or
+   use File > Import Mesh."
 4. Decide which of these is true:
    - The input is wrong. For example, the scan is in the wrong units, or the
      scan has not been aligned yet. Fix the input or the step before it.
@@ -187,7 +197,7 @@ get the outputs of a run you are studying. It does not make a failed gate pass.
 - The Z axis points up.
 - Vernon checks the size of each imported file. A longest side under 20 mm, or
   over 50,000 mm, gets a warning that the file may be in metres or inches (or
-  already in millimetres). If so, set **File unit** in the **Modify** tab to
+  already in millimetres). If so, set **File unit** in the **Inspector** (classic: **Modify**) to
   the right unit (`m`, `in` or `mm`).
 - Scale is not checked against a real measurement. A scan that has a wrong
   scale stays wrong until you fix it with a scale bar or a known length.
