@@ -37,9 +37,9 @@ pub struct DeliveryEvidence {
     pub bytes: u64,
     pub modified: std::time::SystemTime,
 }
-/// Integration seam: replace with D's document_revision() after merging.
+/// D's monotonic document revision: it also moves on undo, New and Open.
 pub fn document_revision(st: &AppState) -> u64 {
-    st.edit_count()
+    st.document_revision()
 }
 
 pub fn verdict(st: &AppState, node: NodeId) -> Verdict {
@@ -155,7 +155,6 @@ pub fn status(st: &AppState, guided: &GuidedState, step: Step) -> Status {
 
 /// Called only by a successful explicit export command, after its source-protection checks.
 /// This records observed output metadata; it never writes or promotes a file.
-#[allow(dead_code)] // C wires this observation adapter after package integration.
 pub fn record_delivery(
     st: &AppState,
     guided: &mut GuidedState,

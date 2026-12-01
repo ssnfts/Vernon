@@ -279,7 +279,6 @@ impl AppState {
 
     /// Configure an existing program group without replaying pending Run
     /// switches. Settings uses one undo step and never cooks or probes here.
-    #[allow(dead_code)] // F wires this adapter after the isolated branches merge.
     pub fn configure_tool_path(&mut self, tool: &str, path: &str) -> Result<usize, String> {
         if self.cook_status().is_some_and(|status| status.busy) {
             return Err("wait for the cook worker to stop before changing a program path".into());
@@ -386,14 +385,6 @@ impl AppState {
         self.undo.push(self.graph.to_json());
         self.restore(&s);
         true
-    }
-
-    /// Replace the scene with `json` as one undo step (an agent run's result).
-    pub fn apply_graph_json(&mut self, json: &str) {
-        let base = self.graph.to_json();
-        if let Err(error) = self.apply_agent_proposal(self.document_revision(), &base, json) {
-            self.error_text(format!("proposal refused: {error}"));
-        }
     }
 
     fn restore(&mut self, json: &str) {

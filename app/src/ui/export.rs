@@ -579,12 +579,18 @@ fn body(app: &mut VernonApp, e: &mut ExportState, ui: &mut Ui) {
         if export.clicked() {
             if let (Some(g), Some(n)) = (&geo, e.node) {
                 let name = app.st.name(n).to_string();
-                let r = write(g, e.format, e.unit, e.scale, e.ascii, &name, &target);
+                // D's source-alias guard runs before any byte is written (C's own check stays).
+                let r = app.st.validate_output_path(&target) // redesign-wire: D
+                    .and_then(|()| write(g, e.format, e.unit, e.scale, e.ascii, &name, &target));
                 e.result = Some(match r {
                     Ok(()) => {
                         let unit = if e.format == ExportFormat::Step { "mm" } else { e.unit.symbol() };
                         let text = format!("exported {name} to {} ({}, {unit}, scale {})", target.display(), e.format.label(), e.scale);
                         app.st.info_text(text.clone());
+                        // Observation for the guided Deliver step; only after a successful write.
+                        if let Err(why) = crate::ui::workflow::record_delivery(&app.st, &mut app.guided, &target) { // redesign-wire: F
+                            app.st.info_text(format!("Deliver step not recorded: {why}"));
+                        }
                         e.replace_ok = false;
                         e.listing = None;
                         (true, text)

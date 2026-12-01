@@ -9,7 +9,6 @@ use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
-use vernon_graph::ParamValue;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -115,6 +114,11 @@ pub fn initialize(cc: &eframe::CreationContext<'_>) -> workflow::GuidedState {
         }
     });
     let mut state = workflow::GuidedState::default();
+    // Live agent connection (package E): the key stays private to the chat.
+    state.settings.connection = Some(ConnectionBridge {
+        read: |app| (app.agent.endpoint().to_owned(), app.agent.model().to_owned()),
+        apply: |app, endpoint, model| app.agent.set_connection(endpoint, model),
+    });
     state.onboarding.open = !preferences.onboarding_dismissed;
     state.settings.preferences = preferences;
     for tool in Tool::ALL {
@@ -180,9 +184,13 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
         ui.heading("Workspace");
         ui.horizontal(|ui| {
             ui.label("Layout");
-            let layout = &mut app.guided.settings.preferences.workspace;
-            ui.selectable_value(layout, "aerospace".into(), "Aerospace");
-            ui.selectable_value(layout, "legacy".into(), "Legacy");
+            let current = app.shell.workspace;
+            for (w, label) in [(crate::ui::shell::Workspace::Aerospace, "Aerospace"), (crate::ui::shell::Workspace::Legacy, "Legacy")] {
+                if ui.selectable_label(current == w, label).clicked() && current != w {
+                    // Switches live and saves the shared `workspace` field.
+                    crate::ui::shell::set_workspace(app, w);
+                }
+            }
         });
         let prefs = &mut app.guided.settings.preferences;
         if ui.add(egui::Slider::new(&mut prefs.ui_scale, 0.75..=2.0).text("UI scale")).changed() { ctx.set_zoom_factor(prefs.ui_scale); }
@@ -208,7 +216,9 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
                 app.guided.settings.message = match (bridge.apply)(app, endpoint, model) { Ok(()) => "Agent connection updated".into(), Err(e) => e };
             }
         }
-        if ui.button("Open AI panel").clicked() { app.show.agent = true; }
+        if ui.button("Open AI panel").clicked() {
+            if app.shell.aerospace() { app.shell.show_tab(crate::ui::shell::RightTab::Ai); } else { app.show.agent = true; }
+        }
         ui.separator();
         ui.heading("External program locations");
         ui.label("Saving a path does not verify a tool. Probes query help/version only. A configured executable is trusted code on this computer.");
@@ -235,49 +245,19 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
     app.guided.settings.open = open;
 }
 
+/// D's configuration policy: busy refusal, Run actions disarmed and the path
+/// changed as one undo step.
 fn apply_tool_path(
     st: &mut crate::state::AppState,
     tool: &str,
     path: &str,
 ) -> Result<usize, String> {
-    if st.cook_status().is_some_and(|status| status.busy) {
-        return Err("wait for the cook worker to stop before changing a program path".into());
-    }
-    let targets = st
-        .external_tools()
-        .into_iter()
-        .find(|group| group.tool == tool)
-        .ok_or("this program has no configurable node path in the current scene")?
-        .nodes;
-    let mut actions = Vec::new();
-    for (id, _, _) in &targets {
-        let Some(info) = st.info(*id) else {
-            continue;
-        };
-        for spec in &info.params {
-            if spec.action
-                && matches!(
-                    st.graph.nodes[id].params.get(&spec.name),
-                    Some(ParamValue::Bool(true))
-                )
-            {
-                actions.push((*id, spec.name.clone()));
-            }
-        }
-    }
-    if actions.is_empty() && targets.iter().all(|(_, _, current)| current == path) {
-        return Ok(0);
-    }
-    Ok(st.as_one_undo_step(|state| {
-        for (id, name) in actions {
-            state.set_param_silent(id, &name, ParamValue::Bool(false));
-        }
-        state.set_tool_path(tool, path)
-    }))
+    st.configure_tool_path(tool, path)
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vernon_graph::ParamValue;
     #[test]
     fn preference_normalization_keeps_known_layouts_and_finite_scale() {
         let mut p = Preferences {

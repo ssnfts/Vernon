@@ -1105,6 +1105,9 @@ fn tile_ui(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect, items: &[Draw
         }
         if ui.button("Properties (Modify panel)").clicked() {
             app.tab = super::PanelTab::Modify;
+            if app.shell.aerospace() {
+                app.shell.show_tab(super::shell::RightTab::Inspector); // redesign-wire: B
+            }
         }
     });
 

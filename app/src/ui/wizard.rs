@@ -126,7 +126,7 @@ pub fn page(app: &mut VernonApp, ctx: &egui::Context) {
             }
             Step::Deliver => {
                 ui.label("Choose an export destination, check units and inspect validation before delivery. Delivery completion requires a recorded successful output at this document revision.");
-                if ui.button("Export selected geometry").clicked() { app.open_dialog(FileMode::Export); }
+                if ui.button("Export selected geometry").clicked() { super::export::open(app); }
                 if let Some(record) = &app.guided.delivery { ui.label(format!("{} · {} bytes", record.path.display(), record.bytes)); }
                 else { ui.label("No output evidence has been recorded by the export adapter."); }
             }

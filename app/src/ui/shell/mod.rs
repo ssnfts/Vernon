@@ -336,13 +336,8 @@ fn workflow_slot(app: &mut VernonApp, ctx: &egui::Context) {
         .frame(band(theme::SURFACE))
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
-                // redesign-wire: F  crate::ui::wizard::bar(app, ui);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // Cook All stays one click away until the workflow bar owns it.
-                    if ui.button("Cook All").on_hover_text("Re-cook every node (Pipeline > Cook All)").clicked() {
-                        app.run_command("cook");
-                    }
-                });
+                // The workflow bar owns Cook all / Cancel cook from here on.
+                crate::ui::wizard::bar(app, ui); // redesign-wire: F
             });
         });
 }
@@ -393,7 +388,7 @@ fn status_bar(app: &mut VernonApp, ctx: &egui::Context) {
                         n => format!("{n} selected"),
                     };
                     ui.label(RichText::new(sel).small().color(theme::TEXT));
-                    // redesign-wire: D  ui.label(crate::state::ops::summary(&app.st.operations));
+                    ui.label(RichText::new(crate::state::ops::summary(&app.st.operations)).small().color(theme::TEXT_DIM)); // redesign-wire: D
                     ui.separator();
                     // Last log line (listener and command output), then the prompt.
                     let (text, col) = match app.st.log.last() {
@@ -488,23 +483,31 @@ fn rail_item(ui: &mut Ui, glyph: &str, icon: Option<icons::Icon>, label: &str, o
 
 fn right_panel(app: &mut VernonApp, ctx: &egui::Context) {
     let open = app.shell.panes.right;
-    // The AI tab hosts the existing agent chat panel (its own right panel,
-    // same session, same Apply / Undo). It polls its worker every frame.
-    let ai = open && app.shell.right_tab == RightTab::Ai;
-    app.show.agent = ai;
+    // The agent worker is polled every frame, even with the panel hidden, so
+    // finished agent events are always consumed. `show` draws nothing here
+    // because `show.agent` is false; the chat is hosted in the panel below.
+    app.show.agent = false;
     super::agent_chat::show(app, ctx);
-    if ai && !app.show.agent {
-        // Its Close button closes the right panel.
-        app.shell.panes.right = false;
-    }
-    if !(open && app.shell.right_tab == RightTab::Inspector) {
+    if !open {
         return;
     }
+    let ai = app.shell.right_tab == RightTab::Ai;
     egui::SidePanel::right("rd_inspector")
         .resizable(true)
         .default_width(RIGHT_DEFAULT)
         .width_range(RIGHT_MIN..=RIGHT_MAX)
         .show(ctx, |ui| {
+            if ai {
+                // redesign-wire: E  same session, same Apply / Undo as the classic panel.
+                app.show.agent = true;
+                super::agent_chat::panel(app, ui);
+                if !app.show.agent {
+                    // Its Close button closes the right panel.
+                    app.shell.panes.right = false;
+                }
+                app.show.agent = false;
+                return;
+            }
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Inspector").strong());
@@ -610,7 +613,7 @@ fn operations_page(app: &mut VernonApp, ui: &mut Ui) {
     if ui.button("Cook All").clicked() {
         app.run_command("cook");
     }
-    // redesign-wire: D  crate::ui::jobs::panel(&mut app.st, ui);
+    crate::ui::jobs::panel(&mut app.st, ui); // redesign-wire: D
     ui.add_space(8.0);
     ui.label(
         RichText::new("Long airflow and structure runs started by scripts outside the app are not listed here.")
@@ -632,7 +635,7 @@ fn settings_page(app: &mut VernonApp, ui: &mut Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.set_max_width(720.0);
         ui.heading("Settings");
-        // redesign-wire: F  if ui.button("All settings…").clicked() { app.guided.settings.open = true; }
+        if ui.button("All settings…").clicked() { app.guided.settings.open = true; } // redesign-wire: F
         ui.add_space(8.0);
         ui.label(RichText::new("Workspace layout").strong());
         let mut w = app.shell.workspace;
@@ -684,6 +687,8 @@ fn settings_page(app: &mut VernonApp, ui: &mut Ui) {
 /// Switch shells on the same app: nothing is reloaded, cancelled or lost.
 pub fn set_workspace(app: &mut VernonApp, w: Workspace) {
     app.shell.workspace = w;
+    // One preference: keep the guided Settings copy of the field in step.
+    app.guided.settings.preferences.workspace = w.name().into(); // redesign-wire: F
     match prefs::save(w) {
         Ok(_) => app.st.info_text(format!("workspace layout: {} (remembered)", w.name())),
         Err(e) => app.st.error_text(format!("workspace layout: {} for this run only: {e}", w.name())),
@@ -820,7 +825,7 @@ fn run_menu(app: &mut VernonApp, m: MenuCmd, ctx: &egui::Context) {
         MenuCmd::SaveAs => app.open_dialog(FileMode::SaveAs),
         MenuCmd::Trust => app.st.trust_prompt = true,
         MenuCmd::Import => app.open_dialog(FileMode::Import),
-        MenuCmd::Export => app.open_dialog(FileMode::Export),
+        MenuCmd::Export => super::export::open(app), // redesign-wire: C
         MenuCmd::Exit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
         MenuCmd::CookAll => app.run_command("cook"),
         MenuCmd::DemoReplace => app.replace_with_demo(),

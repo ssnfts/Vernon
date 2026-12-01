@@ -42,6 +42,8 @@ struct Review {
     graph: Graph,
     work_root: Option<PathBuf>,
     path: Option<PathBuf>,
+    /// D's document identity at review time; New/Open replaces it.
+    identity: String,
     trusted: bool,
     planned: bool,
 }
@@ -202,6 +204,7 @@ impl AgentChat {
         revision: u64,
         assets: Vec<String>,
         path: Option<PathBuf>,
+        identity: String,
         trusted: bool,
     ) {
         let goal = self.input.trim().to_string();
@@ -245,6 +248,7 @@ impl AgentChat {
                     work_root: graph.work_root.clone(),
                     graph,
                     path,
+                    identity,
                     trusted,
                     planned: false,
                 })
@@ -533,10 +537,9 @@ fn panel_content(app: &mut VernonApp, ui: &mut egui::Ui) {
         if let Err(error) = valid {
             app.agent.status(error, true);
         } else if app.st.graph.held.is_empty() {
-            // Integration: use D's apply_agent_proposal with document identity.
             match promote_validated_proposal(&mut app.st, &proposal) {
                 Ok(()) => {
-                    app.agent.applied = Some((app.st.graph.to_json(), app.st.edit_count()));
+                    app.agent.applied = Some((app.st.graph.to_json(), app.st.document_revision()));
                     app.agent.status(
                         "Graph applied as one undo step. Node validation was not performed.",
                         false,
@@ -649,12 +652,13 @@ fn base_current(app: &VernonApp, review: &Review) -> Result<(), String> {
 }
 fn review_current(st: &crate::state::AppState, review: &Review) -> Result<(), String> {
     if st.path != review.path
+        || st.document_identity() != review.identity
         || st.graph.work_root != review.work_root
         || st.trusted != review.trusted
     {
         return Err("Scene identity or trust changed; create a new review".into());
     }
-    review.plan.matches_document(&st.graph, st.edit_count())
+    review.plan.matches_document(&st.graph, st.document_revision())
 }
 /// Source identity has already been audited on the worker. The final document
 /// comparison and one-step promotion happen together on the UI thread.
@@ -668,8 +672,10 @@ fn promote_validated_proposal(
     if !st.graph.held.is_empty() {
         return Err("Apply refused while nodes are held".into());
     }
-    st.apply_graph_json(&proposal.json);
-    Ok(())
+    // D's guarded apply: rechecks revision and base graph, refuses enabled
+    // external actions, and promotes as one undo step.
+    let base_revision = st.document_revision();
+    st.apply_agent_proposal(base_revision, &proposal.review.graph.to_json(), &proposal.json)
 }
 fn input_area(app: &mut VernonApp, ui: &mut egui::Ui) {
     let running = app.agent.running();
@@ -701,9 +707,10 @@ fn input_area(app: &mut VernonApp, ui: &mut egui::Ui) {
                 .collect();
             app.agent.prepare_review(
                 app.st.graph.clone(),
-                app.st.edit_count(),
+                app.st.document_revision(),
                 selected,
                 app.st.path.clone(),
+                app.st.document_identity().to_owned(),
                 app.st.trusted,
             );
         }
@@ -771,7 +778,7 @@ fn input_area(app: &mut VernonApp, ui: &mut egui::Ui) {
         }
     }
     if let Some((json, revision)) = &app.agent.applied {
-        let unchanged = app.st.graph.to_json() == *json && app.st.edit_count() == *revision;
+        let unchanged = app.st.graph.to_json() == *json && app.st.document_revision() == *revision;
         if ui
             .add_enabled(unchanged, egui::Button::new("Undo applied graph"))
             .on_hover_text("After later edits, use the document Undo history")
@@ -836,7 +843,7 @@ mod tests {
             plan: ReviewedPlan::capture(
                 &st.graph,
                 &st.registry,
-                st.edit_count(),
+                st.document_revision(),
                 Scope::graph_edits(st.graph.nodes.values().map(|n| n.name.clone())),
                 Vec::new(),
             )
@@ -844,6 +851,7 @@ mod tests {
             graph: st.graph.clone(),
             work_root: st.graph.work_root.clone(),
             path: st.path.clone(),
+            identity: st.document_identity().to_owned(),
             trusted: st.trusted,
             planned: true,
         }

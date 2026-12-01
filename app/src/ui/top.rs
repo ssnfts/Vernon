@@ -153,7 +153,7 @@ fn file_menu(app: &mut VernonApp, ui: &mut Ui) {
         .add_enabled(app.st.primary().is_some(), Button::new("Export Selected…"))
         .clicked()
     {
-        app.open_dialog(FileMode::Export);
+        super::export::open(app); // redesign-wire: C
     }
     ui.separator();
     if item(ui, "Exit", None) {
