@@ -90,7 +90,12 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
         .default_size([780.0, 440.0])
         .resizable(true)
         .collapsible(true)
-        .show(ctx, |ui| {
+        .show(ctx, |ui| page(app, ui));
+    app.show.node_editor = open;
+}
+
+/// The editor's toolbar and canvas, for the window or the Workflows page.
+pub fn page(app: &mut VernonApp, ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 if ui.button("Arrange").on_hover_text("Lay nodes out by dependency depth").clicked() {
                     app.st.checkpoint();
@@ -109,8 +114,6 @@ pub fn show(app: &mut VernonApp, ctx: &egui::Context) {
                 );
             });
             canvas(app, ui);
-        });
-    app.show.node_editor = open;
 }
 
 fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
