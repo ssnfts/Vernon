@@ -1,0 +1,1982 @@
+{
+  "schema_version": 1,
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7",
+  "branch": "codex/aerospace-workspace-redesign",
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "bytes": 3953,
+      "sha256": "b3dcba2a310d94847c94a617116f07cfdbd8462c146db162fca6c4c0b42a7212"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 9082,
+      "sha256": "89fd8dd13c3a7cb75326b1f781bcd1fe64544020dda5e9bcc47d883d539801a4"
+    },
+    {
+      "path": "CLEAN_ROOM.md",
+      "bytes": 6615,
+      "sha256": "b40cab592bcfe206961447c04a37da34347bcd9b486788c84578d1436188a2f1"
+    },
+    {
+      "path": "Cargo.lock",
+      "bytes": 110930,
+      "sha256": "f39d32ff1f30789ec954cea0c0842760e59b2edb5b5b796b91645721c324811f"
+    },
+    {
+      "path": "Cargo.toml",
+      "bytes": 665,
+      "sha256": "123b47f65e807b2bde26c51c46d8b614f2826dda0d20e6a56ff23632549d3178"
+    },
+    {
+      "path": "app/Cargo.toml",
+      "bytes": 1398,
+      "sha256": "001ee319b1ad22935537cc85430ffd141c4f57030d8c80b44a9ade39c7ece7e3"
+    },
+    {
+      "path": "app/src/gate.rs",
+      "bytes": 7572,
+      "sha256": "1669f48c0899df72b878b412673bdf38c30269d35fbfd916c7be2a1278c8e3f9"
+    },
+    {
+      "path": "app/src/hints.rs",
+      "bytes": 4190,
+      "sha256": "6204b81d31e93ca4ccb4d76af07b2acd391a9bead47d0763079c61ac4d15de19"
+    },
+    {
+      "path": "app/src/hotkeys.rs",
+      "bytes": 27612,
+      "sha256": "5103641c98e6fecb728a4f7b1a565540f6b0bf96c6d60215f3ecc806bc328833"
+    },
+    {
+      "path": "app/src/listener.rs",
+      "bytes": 4821,
+      "sha256": "d6e6756d7b4b888ba61396913b910e6ba7373757782cd88f9cf1a99c0733cc69"
+    },
+    {
+      "path": "app/src/main.rs",
+      "bytes": 923,
+      "sha256": "ac93ebbad867b2bc2fc5abbee6824656a5c761b6c63fb7481fda62c03659bddb"
+    },
+    {
+      "path": "app/src/registry.rs",
+      "bytes": 9974,
+      "sha256": "dd1abca174c15d4a56f7d425f14bb28e4c0a2984e5153994a6facd00b9a7aa35"
+    },
+    {
+      "path": "app/src/scene_ops.rs",
+      "bytes": 24860,
+      "sha256": "ca7996a771457d09559c5abd832e80eb24093711e4b5d2aec0e6d1ab4c5cc1f4"
+    },
+    {
+      "path": "app/src/state.rs",
+      "bytes": 78961,
+      "sha256": "4781c5c06ec7e4f67e625ad39beb53d332b64b95a1935b3ea6ee223b1cc870ff"
+    },
+    {
+      "path": "app/src/study.rs",
+      "bytes": 5231,
+      "sha256": "2fcadf1053dbb58fe55a6ee136f8deabf40f73300be894e6da20dbd4b2f26fff"
+    },
+    {
+      "path": "app/src/theme.rs",
+      "bytes": 6052,
+      "sha256": "6555a1c2ef9897cdb060d3ce297b597ff973cbcce1171b62f98194a489017896"
+    },
+    {
+      "path": "app/src/timeline.rs",
+      "bytes": 6859,
+      "sha256": "d3df097b712ce9bfedba45df55554a50dbddf63d3001692d581b57ef777c15f3"
+    },
+    {
+      "path": "app/src/typein.rs",
+      "bytes": 6976,
+      "sha256": "9825a613aaadedef5d5c751f3ee29826aa2b71adcea2adc6bbf3b45055cc2002"
+    },
+    {
+      "path": "app/src/ui/agent_chat.rs",
+      "bytes": 10423,
+      "sha256": "f0ddf9428d229165549e8a26b2dcf1c5bb634a0f7e3ff0f07969e6fe0998b0e5"
+    },
+    {
+      "path": "app/src/ui/bottom.rs",
+      "bytes": 19506,
+      "sha256": "221fb3094a94e8fe705dfc879368b89dc4af200e2cade4f4e237f07f065f6430"
+    },
+    {
+      "path": "app/src/ui/explorer.rs",
+      "bytes": 9567,
+      "sha256": "84c5a3a15fffa18c9c0a6899458b54d8d66054d84fd1979d9683379e9cc683f3"
+    },
+    {
+      "path": "app/src/ui/icons.rs",
+      "bytes": 10856,
+      "sha256": "3c1f7e61cb6c46a68ac96c15d5cd7ff6f947fe117b6515750e222b7c4de158d0"
+    },
+    {
+      "path": "app/src/ui/mod.rs",
+      "bytes": 30223,
+      "sha256": "81875798e96760eed681f5eb8e43fe7c0c845a0e49405c7eaa0ef0bd6714cda6"
+    },
+    {
+      "path": "app/src/ui/node_editor.rs",
+      "bytes": 15065,
+      "sha256": "82449369574e69491d9103c11c61f825175e7bb582f2114c7bf12bb8c5c30ea9"
+    },
+    {
+      "path": "app/src/ui/panel.rs",
+      "bytes": 41813,
+      "sha256": "e0115db1f01adc9d5225561f8a43233b917ec539092d4a9338683742080fd645"
+    },
+    {
+      "path": "app/src/ui/params.rs",
+      "bytes": 8832,
+      "sha256": "53871afcb04522bf786cc3f824130191b185887df36478b25026631679cd1b10"
+    },
+    {
+      "path": "app/src/ui/top.rs",
+      "bytes": 15220,
+      "sha256": "b9e68aff0c55761eaf14963730c326fab87cf2263b26e3385150e4e5443c90aa"
+    },
+    {
+      "path": "app/src/ui/viewports.rs",
+      "bytes": 55563,
+      "sha256": "ed95eef82615fffef3c19b50f8631bab8fdbf45b3918f4d6b49d3448dd6a903e"
+    },
+    {
+      "path": "app/src/ui/windows.rs",
+      "bytes": 22992,
+      "sha256": "2cf3a977bf02ece586e063be2709908fe9de0b4c74637f24666aac2cc54a2e9e"
+    },
+    {
+      "path": "app/src/unsaved.rs",
+      "bytes": 4217,
+      "sha256": "d068f19d95e00c86fbf5b3697292c56b117241e483bae7d693a69510855e5ea1"
+    },
+    {
+      "path": "app/src/viewport/gizmo.rs",
+      "bytes": 7351,
+      "sha256": "90d1e0c3bd9f8d38d7fb57d9f43bcdf1fa94d2526e1e8a965e1104474d9f71ec"
+    },
+    {
+      "path": "app/src/viewport/gpu.rs",
+      "bytes": 17201,
+      "sha256": "cf1e2c9e47a563759a92a7deaa5e9c38a49f443703a0db1108c6500de3a25670"
+    },
+    {
+      "path": "app/src/viewport/grid.rs",
+      "bytes": 10786,
+      "sha256": "b6f8d95a32b511b5118725761b27ec4eea5085ff1a6675323d46275ec5f23fa7"
+    },
+    {
+      "path": "app/src/viewport/layout.rs",
+      "bytes": 4142,
+      "sha256": "8d81a1eacffff63dbede5c7a310392ecce7e3df38084c4bc9e96f5c8d3ced806"
+    },
+    {
+      "path": "app/src/viewport/mesh.rs",
+      "bytes": 17545,
+      "sha256": "d7acb9dc9675bb9f9cb7e02680cabbd2cf3432cb322b01f1f3eacf1e52909c91"
+    },
+    {
+      "path": "app/src/viewport/mod.rs",
+      "bytes": 2533,
+      "sha256": "c7c8a63cece2229860e5bf468e641fa450164e3793685d75e8210a6f6fb1a072"
+    },
+    {
+      "path": "app/src/viewport/painter.rs",
+      "bytes": 9838,
+      "sha256": "a253d0e0f65ba7c6591c6967480cd06926608a15f6fd4bebe24a145943dd49ef"
+    },
+    {
+      "path": "crates/vernon-agent-tools/Cargo.toml",
+      "bytes": 370,
+      "sha256": "fcccf6ee85c486251bff297fa68eadd1e49cb73971682f6c036ac6f4f38f4de9"
+    },
+    {
+      "path": "crates/vernon-agent-tools/src/host.rs",
+      "bytes": 43486,
+      "sha256": "fa651a9f0f09cb8ff618f8ede06cf47985e7bc84d9829ca6b3429738ee898b52"
+    },
+    {
+      "path": "crates/vernon-agent-tools/src/lib.rs",
+      "bytes": 1487,
+      "sha256": "2023b8d58025f2d664bae15fd3825e9a80f0921fac3aca14d4dbc6771a9bc3d8"
+    },
+    {
+      "path": "crates/vernon-agent-tools/src/measure.rs",
+      "bytes": 2350,
+      "sha256": "6dbc76e3cc80d4f45c8cb8684ecad78e6e7c54312d4383f15a159d4feb5d1276"
+    },
+    {
+      "path": "crates/vernon-agent-tools/src/schema.rs",
+      "bytes": 6405,
+      "sha256": "efc88f2757515dbaf80a19d98eebe74b1de3c592446c1e39439892cdd48ed1b3"
+    },
+    {
+      "path": "crates/vernon-agent-tools/tests/host.rs",
+      "bytes": 14652,
+      "sha256": "3dc3c3916146454e9f8d27d589d24451c89678b9fd0ae8c2aa2cd40fc47ae295"
+    },
+    {
+      "path": "crates/vernon-agent/Cargo.toml",
+      "bytes": 390,
+      "sha256": "a1120db85f92f6fff77a21bfbdc94fca36dae6e6f4f7732adf3c9e1c59bfd9cf"
+    },
+    {
+      "path": "crates/vernon-agent/src/agent.rs",
+      "bytes": 19935,
+      "sha256": "bdef3e4e95c45a20c3a75e789285fe3dd1030fb62440f6237dae101cc8e3f333"
+    },
+    {
+      "path": "crates/vernon-agent/src/client.rs",
+      "bytes": 10184,
+      "sha256": "e66817884dc0c805b17cc5ec1d7c561233f63cbd8430eba35d03d586963f4dd1"
+    },
+    {
+      "path": "crates/vernon-agent/src/host.rs",
+      "bytes": 113,
+      "sha256": "74ca505232ef22bcd5cb6f1c8b0afd608cc492a3fa1b45da9324e2697f655238"
+    },
+    {
+      "path": "crates/vernon-agent/src/http.rs",
+      "bytes": 10500,
+      "sha256": "21ed38a3724e964b4a344ccddd96e25bf821c7fad53f2d6f00319279fe5ec08d"
+    },
+    {
+      "path": "crates/vernon-agent/src/lib.rs",
+      "bytes": 474,
+      "sha256": "650568b0f816ab79362403e5b2fb6382cbbb58b5b9cb66767b606cbb5e05e59f"
+    },
+    {
+      "path": "crates/vernon-agent/tests/real_host.rs",
+      "bytes": 3099,
+      "sha256": "ff8c9bf847fce51b2021f8c2bf154beb0eaea165e3606ead71b1acc7303a99ae"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks.rs",
+      "bytes": 7916,
+      "sha256": "3484db2a43a25d1802c09232beb5aaf23467faa1d2845cba650e0a1bc4660e76"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/01_single_box.json",
+      "bytes": 392,
+      "sha256": "1293f9db87ad3cb8780110cc5c31bbfba64ff4c72f24383ab84da591b0130b0f"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/02_box_param.json",
+      "bytes": 560,
+      "sha256": "9555fe971c355f577cd288bce98bd7cbc87a68b16b06a4e230609e78dfd3ea2a"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/03_chain_cook.json",
+      "bytes": 1056,
+      "sha256": "a70e1a9663c9c63c4455dbbe73998bbd404490550fed6a67c1c86bc448a971ad"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/04_recover_bad_type.json",
+      "bytes": 604,
+      "sha256": "834a7b3d19b764d1e7350de9817d95267a432582b0e5b5f43bbd7cd97a1d9a32"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/05_text_fallback.json",
+      "bytes": 378,
+      "sha256": "4d52c2183bc98b3ff6863f10f5f3b5810d3eb8caf33220b4f4ba031b52f6ebef"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/06_string_arguments.json",
+      "bytes": 350,
+      "sha256": "2245420a38c18c4f63cf1fbde25e2b5559560e6012351372ae7d648d15eb8ee1"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/07_malformed_then_fixed.json",
+      "bytes": 530,
+      "sha256": "69ffdb5a81d5af93e4ee6fba9d3ea9b68c11a821ced16af6fcb360c70e99ebae"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/08_duplicate_call_refused.json",
+      "bytes": 749,
+      "sha256": "9437f8e905a766d1ad52fd4453717924d53463d12df3d1a8f6d953e7af9b2d7c"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/09_step_limit.json",
+      "bytes": 1279,
+      "sha256": "18dbf961cc248895b8c7d1eb829e1439d67148871c3e3cd33204ef9b533e18e1"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/10_tool_filter.json",
+      "bytes": 511,
+      "sha256": "34bd212a3bd364b80518c504cc714094a42672d7e5f52e4a4d8b3de908036086"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/11_prefix_filter.json",
+      "bytes": 422,
+      "sha256": "32c8448a6fdd95592f58af63a5263340d4e0aca70538f874818f768d918f2614"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/12_missing_node_error.json",
+      "bytes": 907,
+      "sha256": "9763cf3b15ec88c0e0622118305ecb246ad426b61fabe8de24cf0237c07562ab"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/13_full_pipeline.json",
+      "bytes": 1793,
+      "sha256": "da16931d421e9c4d8cf1d6df70a59eaef0138e734fd6a2223a9f1e567cc52113"
+    },
+    {
+      "path": "crates/vernon-agent/tests/tasks/14_prose_wrapped_array.json",
+      "bytes": 423,
+      "sha256": "9d670687c1ea4279445f38c2c66a3a227e5dcd4052845ed826e1f0e476cc5f06"
+    },
+    {
+      "path": "crates/vernon-bench/Cargo.toml",
+      "bytes": 647,
+      "sha256": "fe9a0909c114efe53e323e726123555e31089471e5be1f7a419b8c78cac26102"
+    },
+    {
+      "path": "crates/vernon-bench/src/e2e.rs",
+      "bytes": 5341,
+      "sha256": "c071b158ab0c7a5e1ab66dddb5a3aa595ee8e6cb838cb52db12eccaec8065dc3"
+    },
+    {
+      "path": "crates/vernon-bench/src/fea.rs",
+      "bytes": 2633,
+      "sha256": "6f629de3df2da1ba1d4f416cb41658e82444427fe5ccf714358461bf33936c75"
+    },
+    {
+      "path": "crates/vernon-bench/src/harness.rs",
+      "bytes": 7876,
+      "sha256": "19195c8c6d044845b11c5a6db9960809ac5ece57b276d4589028c0d7ecb65f25"
+    },
+    {
+      "path": "crates/vernon-bench/src/main.rs",
+      "bytes": 2460,
+      "sha256": "b5c5313c22053454109cde782f817149f1a6c07d2b96f0b37e1e1375342de094"
+    },
+    {
+      "path": "crates/vernon-bench/src/meshes.rs",
+      "bytes": 3034,
+      "sha256": "bd56de024d122f5d00b55c2e97869220e4da374cdd0b0eab42431e8a762699c4"
+    },
+    {
+      "path": "crates/vernon-bench/src/perf.rs",
+      "bytes": 9059,
+      "sha256": "69df684d1469857ced428e20181339679e2a1d5f0fc3479e1167e8568f2c79b2"
+    },
+    {
+      "path": "crates/vernon-bench/src/report.rs",
+      "bytes": 3811,
+      "sha256": "67bf718d678d8386de2ef0de1367359cf68e0e846bf57ce7ad0cd4ebccb8ed92"
+    },
+    {
+      "path": "crates/vernon-bench/src/tier_a.rs",
+      "bytes": 15729,
+      "sha256": "dcb37493679d69c8c2fabeaf2700f077ed0a11cf93a50a04bb4b3abb44fba3e5"
+    },
+    {
+      "path": "crates/vernon-bench/src/tier_b.rs",
+      "bytes": 20660,
+      "sha256": "6b6a6843c4b2c663cfdd0ba00fbfef4ca5020912b68b21b69682f4dd9e61dbd8"
+    },
+    {
+      "path": "crates/vernon-bench/src/tier_c.rs",
+      "bytes": 4495,
+      "sha256": "1d21e7b04fed681a03b5b59e6df12b5e6319d0be609814b5756af35a43875172"
+    },
+    {
+      "path": "crates/vernon-cli/Cargo.toml",
+      "bytes": 1027,
+      "sha256": "e9c057770bd819b6ce2b397105e645d1f3bd0230eb9353f7a7f5fb236f1c763e"
+    },
+    {
+      "path": "crates/vernon-cli/src/agent_guide.rs",
+      "bytes": 12022,
+      "sha256": "38ef07c0841c24840316f5342b7f4b98ae5a0956fa3a94506a4e6b2e7be44d9e"
+    },
+    {
+      "path": "crates/vernon-cli/src/lib.rs",
+      "bytes": 21790,
+      "sha256": "ba8a63807281c4ee0f2ca2b740fee0859349568a19c80aab7285384501ccc9be"
+    },
+    {
+      "path": "crates/vernon-cli/src/main.rs",
+      "bytes": 5919,
+      "sha256": "417f60638b3cedf622be2c7c48b9c79c81d4ae3c52731d63c0030b680f320e84"
+    },
+    {
+      "path": "crates/vernon-cli/src/mcp.rs",
+      "bytes": 5647,
+      "sha256": "8e2ddbfa153a4d68a6a82bafbcb018c40b80eb6ea4a9c69d7e6cc94c8c9d1910"
+    },
+    {
+      "path": "crates/vernon-cli/tests/agent_guide.rs",
+      "bytes": 2522,
+      "sha256": "3452f67e02829efb473ed14970399ec0c27578d013e97bd6ee6341e718416ae3"
+    },
+    {
+      "path": "crates/vernon-cli/tests/clean_room.rs",
+      "bytes": 2928,
+      "sha256": "6864097bf6b33c7d4631152835d8a4f3367d576b423a7d82962f4606d16753c2"
+    },
+    {
+      "path": "crates/vernon-cli/tests/consistency.rs",
+      "bytes": 4175,
+      "sha256": "cba29bbddfd187c9a629e1b3ce8f07d735eb414decc315f3966c1f64787c3ab6"
+    },
+    {
+      "path": "crates/vernon-cli/tests/golden.rs",
+      "bytes": 12155,
+      "sha256": "a73617d0df48ddfbe9f4ab8f52a9e0c134507f945051c03ebddf3ce149f47c09"
+    },
+    {
+      "path": "crates/vernon-cli/tests/mcp.rs",
+      "bytes": 8068,
+      "sha256": "b4f22f90cfeaba4b05e2e1f4f7ef17538fdad4c5d4612ef6442b8dd33a35e9d5"
+    },
+    {
+      "path": "crates/vernon-cli/tests/photogrammetry.rs",
+      "bytes": 16363,
+      "sha256": "81eab32373ebd1ae2191e5755f1bf16127d041038095988d0682dd52e8852479"
+    },
+    {
+      "path": "crates/vernon-cli/tests/pipeline.rs",
+      "bytes": 20803,
+      "sha256": "2ffc5d378bdbef09d513c84b31a32a78066b8634d385de8d5a3aa608e2b5f1b0"
+    },
+    {
+      "path": "crates/vernon-cli/tests/scan_registration.rs",
+      "bytes": 4438,
+      "sha256": "4b37eb363d92c42a37628fc95822735a164600e003afee5ff8e9b13df783bf54"
+    },
+    {
+      "path": "crates/vernon-core/Cargo.toml",
+      "bytes": 308,
+      "sha256": "bf1ec58aeb37aa2d69e630e65a1d726cf5ac87a88697f32074834a71c0918e24"
+    },
+    {
+      "path": "crates/vernon-core/src/air.rs",
+      "bytes": 5596,
+      "sha256": "1a2868a125ed934e1fb10da270e71250ca0e713dc10f76e9a3a6a68f1d62c87f"
+    },
+    {
+      "path": "crates/vernon-core/src/attrib.rs",
+      "bytes": 6832,
+      "sha256": "e83ab7e729810f9061a6340f30c32ad14d4dccff66c4a25885f2936466fe0ba2"
+    },
+    {
+      "path": "crates/vernon-core/src/clean_room.rs",
+      "bytes": 2693,
+      "sha256": "482beb6a575064ace5652b2968bfafde1b9d4cae25dd81446c308bda01efc915"
+    },
+    {
+      "path": "crates/vernon-core/src/geometry.rs",
+      "bytes": 11824,
+      "sha256": "265c57a234d5a0f4969bab9344bd85638c7254b288d389429f75e4ba227a854f"
+    },
+    {
+      "path": "crates/vernon-core/src/lib.rs",
+      "bytes": 1632,
+      "sha256": "c584ffb86a81b1284709f24ce244cc8d61833c17f7980836e1ae3524cfb41a5a"
+    },
+    {
+      "path": "crates/vernon-core/src/materials.rs",
+      "bytes": 16310,
+      "sha256": "7b0c96859cea26eb60375378ef0471d5ef987ef87e5cd6000b4e64daa97e1558"
+    },
+    {
+      "path": "crates/vernon-core/src/process.rs",
+      "bytes": 11547,
+      "sha256": "044d725fe5ba0a1afaafea9b080e38cde1db7e184b4f6a6e75b86d0d26e36221"
+    },
+    {
+      "path": "crates/vernon-core/src/report.rs",
+      "bytes": 7204,
+      "sha256": "0a93cdbb35db56447a024a7252a22373e4262417a0cd9facb9bbcecfff505b46"
+    },
+    {
+      "path": "crates/vernon-core/src/stats.rs",
+      "bytes": 2924,
+      "sha256": "f4f62d4fa2ef2d9141009107f488c9cded1a678e8d7e124f8e71bed7fc5be2bd"
+    },
+    {
+      "path": "crates/vernon-core/src/triangulate.rs",
+      "bytes": 11252,
+      "sha256": "8273fde871e66beaba1fd7db9d2dfbd4a08a53e2f5943c210e8112e934297d79"
+    },
+    {
+      "path": "crates/vernon-core/src/units.rs",
+      "bytes": 5058,
+      "sha256": "3af857264a6d54aa7737053b54da2ed0020f4264bcdd96e4993ac849c28f5132"
+    },
+    {
+      "path": "crates/vernon-core/tests/units_stats_props.rs",
+      "bytes": 16898,
+      "sha256": "7ea37efb07807d27af55a93315d5e91269ee7e9f75e380dbcf8fa9a289eed446"
+    },
+    {
+      "path": "crates/vernon-graph/Cargo.toml",
+      "bytes": 363,
+      "sha256": "b8df7751234c14124ad35c5f418cac1fc994172c8dd23580f0fa3d3d5868b834"
+    },
+    {
+      "path": "crates/vernon-graph/src/data.rs",
+      "bytes": 1969,
+      "sha256": "36793597080f4ebfce1758e05cda1e140413ad7c4527b71b72926a43bb1b031a"
+    },
+    {
+      "path": "crates/vernon-graph/src/gate.rs",
+      "bytes": 5719,
+      "sha256": "865efc83cfbd729466582d62fb80bbf79288f0b2d696cbdfef8e5b279f495d4e"
+    },
+    {
+      "path": "crates/vernon-graph/src/graph.rs",
+      "bytes": 74608,
+      "sha256": "3496d7ef01660fd80ce66a573864cac85d41bdbd33dbfdb067b935770ac40d36"
+    },
+    {
+      "path": "crates/vernon-graph/src/lib.rs",
+      "bytes": 2336,
+      "sha256": "188ef0d00626a09104d906e34cd4e80861f6b6e077c5d0d0ab2e3b08035406b1"
+    },
+    {
+      "path": "crates/vernon-graph/src/node.rs",
+      "bytes": 8382,
+      "sha256": "12aa69b9f95e0ef3c08aa107f7f0578b893f2c5da63d625887f5d2cadd22fadb"
+    },
+    {
+      "path": "crates/vernon-graph/src/param.rs",
+      "bytes": 10878,
+      "sha256": "b2205c556a02101d093ea051eed661a3e4871a2cb358cede47071bbef1653987"
+    },
+    {
+      "path": "crates/vernon-graph/src/registry.rs",
+      "bytes": 1378,
+      "sha256": "75c2a280f2692af86ab5d4d879225819bd6671f7baa6c9a9acab49aa49280c73"
+    },
+    {
+      "path": "crates/vernon-io/Cargo.toml",
+      "bytes": 544,
+      "sha256": "f54ae2a74c4bb9e520d13ced1458914bd89d57828a791dde0e7b9a43ccb03cec"
+    },
+    {
+      "path": "crates/vernon-io/src/bin.rs",
+      "bytes": 1156,
+      "sha256": "0b035c2fd0410cdd91d9631f08ca85d32c7b39e8341c07d41945b1bd549599f5"
+    },
+    {
+      "path": "crates/vernon-io/src/e57.rs",
+      "bytes": 56054,
+      "sha256": "d6ecc7b85a36bc904c49141aca2a722d11cf1df3cf07b4124e32cea79e9fa0ef"
+    },
+    {
+      "path": "crates/vernon-io/src/las.rs",
+      "bytes": 37355,
+      "sha256": "7c198d2f6d285e69ca43aec1171afd7be82dfbe9b28b5c9a0cdd00e66618d1bb"
+    },
+    {
+      "path": "crates/vernon-io/src/lib.rs",
+      "bytes": 38335,
+      "sha256": "d7018c2d513d581466c875e44b9e583d9462788a0c83ac6001c746879ba2825b"
+    },
+    {
+      "path": "crates/vernon-io/src/obj.rs",
+      "bytes": 15460,
+      "sha256": "adb82af153be43e93f1a9a325877061314ed917dba07229a1cbd2cf8fc83dd1d"
+    },
+    {
+      "path": "crates/vernon-io/src/ply.rs",
+      "bytes": 31634,
+      "sha256": "4007311961c1e624b2eb0cf8c5ba61491b1365142407233070dbe0c1b6a88d08"
+    },
+    {
+      "path": "crates/vernon-io/src/stl.rs",
+      "bytes": 11616,
+      "sha256": "d72a7824f744f80230514af33617d8502d5e76329874e4670229d2645059c655"
+    },
+    {
+      "path": "crates/vernon-io/src/threemf.rs",
+      "bytes": 40355,
+      "sha256": "9d581a24e738b413932c9b6946625d4197330703d5c8da72febbd7adcabac0b7"
+    },
+    {
+      "path": "crates/vernon-io/src/tri.rs",
+      "bytes": 444,
+      "sha256": "542c3437fb0c184b3f601fd5d56ddbe1bfbb2241ef070ef0a22db2d7cc22e3cb"
+    },
+    {
+      "path": "crates/vernon-io/src/weld.rs",
+      "bytes": 7085,
+      "sha256": "013f3de6bc1b5d909b8de0d6bf5db62d273a40d912dfd2c1a1150c2e33b3d2d3"
+    },
+    {
+      "path": "crates/vernon-io/src/xml.rs",
+      "bytes": 13982,
+      "sha256": "37a98cd73911b4cdce3e6ffdda3ee346802a0eea6da6d343e5403d794e1289bb"
+    },
+    {
+      "path": "crates/vernon-io/src/xyz.rs",
+      "bytes": 12259,
+      "sha256": "9a26f793f6455149d33a734e92e6b9d79ab3598a3f3705bb80482deff052e677"
+    },
+    {
+      "path": "crates/vernon-io/src/zip.rs",
+      "bytes": 22580,
+      "sha256": "90360b520950f4fbf70d259784d179e8728248a0fd189d0ac7768004bc6055aa"
+    },
+    {
+      "path": "crates/vernon-io/tests/real_files.rs",
+      "bytes": 3942,
+      "sha256": "42c611eda411aa27fe1ed24e3acb8c5f97bd7d1391a614d6bfc1c79a36fd6258"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/Cargo.toml",
+      "bytes": 403,
+      "sha256": "51e8ca7f1c79100a7615208dff193b6ba8c553a0159741c276de5704367eefa7"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/aero.rs",
+      "bytes": 24004,
+      "sha256": "b819f3633b9c3204eddd925db02a4d37da5ee7d8663ab102851c2b1fee18325b"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/bridge.rs",
+      "bytes": 15444,
+      "sha256": "9eaf6401ad6ea3c2a3b898f7e8d6b94d139dd4b79895c6c7412f7c1d3cafd062"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/compare.rs",
+      "bytes": 5321,
+      "sha256": "bc9d3a67a3c92b80bf278c462b2659ccde609ff0eaa31ad0aa660478919339b3"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/lib.rs",
+      "bytes": 2574,
+      "sha256": "b9e3d19bdb81801b06d1169f841bc982f024c340b9d819f8ffbfae4de1032a90"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/parts.rs",
+      "bytes": 15605,
+      "sha256": "8664da58d5e9fb5fe08e07ccbd3b887e6bb83688a8fbc44ae20afe756179a2c4"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/prep.rs",
+      "bytes": 13969,
+      "sha256": "c6f32a11c800922a9349c51b011b1b52061b137013b517d61a83a6b182f27003"
+    },
+    {
+      "path": "crates/vernon-nodes-ai/src/tests.rs",
+      "bytes": 36142,
+      "sha256": "8bd8815b7214539d16d7d818ea54bc3ff59918eba2d7a83ef85d5ef43e32b521"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/Cargo.toml",
+      "bytes": 509,
+      "sha256": "5e641b8c6468c9ee71d7bb10893537f52cc554503d456fe2f74305a89a812ea0"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/accuracy.rs",
+      "bytes": 51581,
+      "sha256": "6919e6762229cec3e859ede41d4305629ae2f9871a63f7badb8be123d4e25b44"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/ball_pivot.rs",
+      "bytes": 17293,
+      "sha256": "7bdf7e17d8eefd3a4ac4febec7b50ec0b9894b1e5957fa05e283ff437a05b5f4"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/colmap.rs",
+      "bytes": 87079,
+      "sha256": "19a2eae0e3680351a1552def1799af98f668c72c6e5a80bc3ae7f9fcb61e323b"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/colmap_model.rs",
+      "bytes": 24550,
+      "sha256": "3d3cc1cd6eb4112bb932684821e2cb3e58be6bd7b5efbc59201fc4a3503e5ec7"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/global_registration.rs",
+      "bytes": 22786,
+      "sha256": "f6f582acb0b8e9d5457853e43b32847857497c3b99ec5b288cc2eae97920cead"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/import.rs",
+      "bytes": 26525,
+      "sha256": "b4ce9faafbe5c00d189295bab49a189108dca63bb3ab9cf27423c6e25a3c8e28"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/lib.rs",
+      "bytes": 12213,
+      "sha256": "073db999c7b9cd54fd292aba8efd6843d62189efff44a3d72614098b905e400f"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/linalg.rs",
+      "bytes": 10503,
+      "sha256": "db54f751070b0c06af65298cf6bb46fd8b3591565f0d0841cad089fea74b5087"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/photo_inputs.rs",
+      "bytes": 8339,
+      "sha256": "2db30597de172592e4c044a41679f15a9bcaba074f68d5436da4473cfaec9aad"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/pose_graph.rs",
+      "bytes": 25155,
+      "sha256": "ae231802122efb35f47828febfff7cba6b6ecaf3170ef414a914629432a3f0cc"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/registration.rs",
+      "bytes": 69142,
+      "sha256": "60b54a36c18d37fd64ee6206e3da1c62ee0ddd6b21634091ed6b5ecf1533747b"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/scale.rs",
+      "bytes": 30928,
+      "sha256": "7d923e04c07d966e84ed56508605896a1332d42f844c4aa5746b723bf169684b"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/spatial.rs",
+      "bytes": 8949,
+      "sha256": "a849900ddc94e14e2d69f46087692afe15eea9e475d6cc716b91552d0e5d9d9e"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/tables.rs",
+      "bytes": 7451,
+      "sha256": "bc8f14b1cd4da49acfa41ab3267ef02379412a3723ec784fe2c3d1e33c6e8691"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/triangulate.rs",
+      "bytes": 21540,
+      "sha256": "88c707f7c9bc083e40c66daca63aa65eaadadbb896ed28dca18f82e2db90d4ea"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/units.rs",
+      "bytes": 3874,
+      "sha256": "90c22bfef773cbab0a605cbe41ebba2270d9619edb3c57e5775ed70d7841f215"
+    },
+    {
+      "path": "crates/vernon-nodes-capture/src/util.rs",
+      "bytes": 7620,
+      "sha256": "1f848e8612535d09ac6cd778f9fb25b7a14e61ea880c497906b2722f6706a7b1"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/Cargo.toml",
+      "bytes": 486,
+      "sha256": "d8cb565ef6fcd05692e1965e46acc17d0bd63ba9c80520c6c567c1838a7c9210"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/air.rs",
+      "bytes": 6789,
+      "sha256": "988ac96c4443e0d1eb07eeb4e3fd9f36343356cec04416a6bece7d2d76113f36"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/case.rs",
+      "bytes": 104248,
+      "sha256": "402e39a29a06b2c35627382b4abc90577d1392640eb49e67825ca0fbf4409bd4"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/coeffs.rs",
+      "bytes": 118315,
+      "sha256": "b1d729775044740e174a5abd26c61d32457178da0c21e02cd3773b3bc65ed12d"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/convergence.rs",
+      "bytes": 17065,
+      "sha256": "9518ce8450c9b337c9752850a90fafd754430e73c4326a984fa0af9b8db579f2"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/diagnostic.rs",
+      "bytes": 43474,
+      "sha256": "25e2f6d57fbea654d9b65b3f914c25823959c4cfbd28d6d540d3573f6dc061a0"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/diagnostic/arm_tests.rs",
+      "bytes": 18423,
+      "sha256": "71a27fe36630026f8de5511ef2a253737a693a22d28f0993ed158ebfc892b16d"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/diagnostic/arms.rs",
+      "bytes": 32792,
+      "sha256": "3522b10ac3569b3971f3ec02b5dff461810c4db151b6463620ccaeb3cfe6ba2d"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/diagnostic/tests.rs",
+      "bytes": 68018,
+      "sha256": "6b794b8793eac7280bfd702c9ef8a7e5e846963969b1fe1165e22c37e91146b9"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/extproc.rs",
+      "bytes": 57783,
+      "sha256": "32b2ccd70153ca0bd224ab0fc1772930aabd1f68f5a112b918ec947d08f6b530"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/fast_seed.rs",
+      "bytes": 22992,
+      "sha256": "e2e21d772bb362ce5b53de60740bfa6303f7f7e1844a9fbe437e1d9863583257"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/foam.rs",
+      "bytes": 45375,
+      "sha256": "28c994fcf4dee3702e322e5c11bb8040f4c9876aad6292d906478fb2a215d4f3"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/lib.rs",
+      "bytes": 1659,
+      "sha256": "6b2e75860e5de16e4cdfc042271893ef6b17df7347277149813d1da8fcc84772"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/loads.rs",
+      "bytes": 10752,
+      "sha256": "f31de0d16c65bbe254a34d1f994498ddb648e4f5aaa08289c1c9e51768efb93b"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/mesh.rs",
+      "bytes": 107198,
+      "sha256": "6202b78c2166ca0ec641ce3dd06d9372ed002d1523284805d79ebe35aa5004f6"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/pressure.rs",
+      "bytes": 20569,
+      "sha256": "a6dc7ec3f23540a35cc42f7101235d52d20aa9802298d481973561f56698a295"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/reference.rs",
+      "bytes": 40272,
+      "sha256": "1966bd04e97223ec10f5924f413e3ac362e706d26dc10e4947740d9015d6e665"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/reference_record.rs",
+      "bytes": 26941,
+      "sha256": "c5f16a9078e0e674413faccdc805c83fb3b6eacede5e68095d1a62a6a53b4684"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/study.rs",
+      "bytes": 94124,
+      "sha256": "7335ce26bbcba9d714ccf275bf3221d18fc99ec1221dfd23eb4cf85a43a420b4"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/tests.rs",
+      "bytes": 140464,
+      "sha256": "4235dcb2328a6741a0313b54b36eed20ff18e67f95512004c6552974c8fa823d"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/transient.rs",
+      "bytes": 45376,
+      "sha256": "7e790b16cb908f3fb27b64e7c7dc76a24d825cfb78e47b7b462347421cd8cefb"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/tunnel.rs",
+      "bytes": 42385,
+      "sha256": "ee5723bf16809e4b39029617fb8207acb619dc35704e2905ceb76ac9eb07d1cd"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/types.rs",
+      "bytes": 12707,
+      "sha256": "12dcd4b81e6770b572d335cdb1ab09ebefff63839ec3582cb0235f27a0756505"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/util.rs",
+      "bytes": 6782,
+      "sha256": "191e19bd928ee3027f2e3403b48cc1855a88ca3f8a3b282b3204929f3da522be"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/util/staging.rs",
+      "bytes": 101838,
+      "sha256": "b129b6afd28bdf04a1929534a185cfe84ee6c2b8ed32daa5b97f9493bcc228c0"
+    },
+    {
+      "path": "crates/vernon-nodes-cfd/src/vehicle.rs",
+      "bytes": 32636,
+      "sha256": "f4b80c229c19781073f2efee92c59b7ab9f3e5055700cec5f831b25790bb329e"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/Cargo.toml",
+      "bytes": 432,
+      "sha256": "57d4ed50ca4cebce9132c1a3eb91c94307bbdf00984d429c8284ba59be933228"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/README.md",
+      "bytes": 1457,
+      "sha256": "df2bbc728efad3ebafd68ab7fe7f427a9b03726c4f29022fa7321a4c788dfb1e"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/align.rs",
+      "bytes": 53250,
+      "sha256": "db71e831272697032355c13f494b4a59fbe1af08529d10cc616885d13d169e6c"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/conservative.rs",
+      "bytes": 52338,
+      "sha256": "9bccc998d0d9261f236b4c78f2c5cea17c83408143881bb683235904ba3ae530"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/decimate.rs",
+      "bytes": 23828,
+      "sha256": "0e71f02b9b4a48512924facc53c9fc41450142f01675815fdd5d7af160566ff9"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/deviation.rs",
+      "bytes": 33589,
+      "sha256": "c517f3e83dc68f1e4fe7e9ae65e9bbdee0d9fa8fc07d1671b1b6b90493e6c19a"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/distance.rs",
+      "bytes": 32642,
+      "sha256": "c918166c2f001bc3de29b28ce8b245ebc53752f15d9c330d79a0c7219127307c"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/filters.rs",
+      "bytes": 27289,
+      "sha256": "6839d93f2a92427c358cbd690bd8e362daa0da298c00a5173ba7a32bd9147e2a"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/kdtree.rs",
+      "bytes": 6997,
+      "sha256": "6404f377a20e882235111c4dc48041659dc7b0e3df4b6c5b03b023cc099ece6e"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/lib.rs",
+      "bytes": 1134,
+      "sha256": "7c80922bb95d16377fc309df126c78dfbd82c744f0985594d770a32e6f852995"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/linalg.rs",
+      "bytes": 12431,
+      "sha256": "6cd13cd1e85361e72cd1e13d186372dd69d524dcbabacb6ed6712200f965c840"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/meshedit.rs",
+      "bytes": 16673,
+      "sha256": "3495e410f657921693697cd7e2488c1027267f08d032c0d8a13b7213fd9c160f"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/meshfix.rs",
+      "bytes": 31896,
+      "sha256": "f3905703afe6dc59f84eeaf6fa7a88c2fc20f50d3dd2fe14bda1b87b5dd04dd7"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/qem_simplify.rs",
+      "bytes": 21786,
+      "sha256": "73942af9673173226be9c8cbea289fa7591c1d94284f16ad2be20e37d455c5fd"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/remesh.rs",
+      "bytes": 15928,
+      "sha256": "15742e06bf6d1c484a2a721e24281a18635807632bb24e7c381e63fe5521ce9e"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/stats.rs",
+      "bytes": 11470,
+      "sha256": "50218d186412da3f383f8c11ac3d7d4557312cc5763792150e91db30bc047ab2"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/symmetry.rs",
+      "bytes": 30766,
+      "sha256": "31b97f4a69a4f5006f83279135752c7a148ea6396711cab5c5a3b663b379697f"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/testkit.rs",
+      "bytes": 4781,
+      "sha256": "4793e6ef87d20cbb2b75fec53d861f7716d44421b69e08ec08ef26c3dffec88d"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/tests_core.rs",
+      "bytes": 7756,
+      "sha256": "4c41d8c5c4489b441772cbcebee40c3bf939435ffa4bdfad3a435c19b851ddf7"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/tests_registry.rs",
+      "bytes": 8935,
+      "sha256": "4d3401ea5235ec6988b32e7d0b323ff4e7a48138142a4c22b600e10457bb34e5"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/trimesh.rs",
+      "bytes": 14085,
+      "sha256": "5182c369d115e7cdd888cd9cee95da06226a205650369d1d38fd9d72b747bff1"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/util.rs",
+      "bytes": 9176,
+      "sha256": "5f895cc77d47d7ace1694c8bee6919d9fdfb526ce96775117870845efa0bb525"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/src/wrap.rs",
+      "bytes": 43187,
+      "sha256": "a704ccfbd2b244f2e6afaa4965f7f66ed2a75e5bd81968d81bc2070ac2ec9401"
+    },
+    {
+      "path": "crates/vernon-nodes-clean/tests/kdtree_props.rs",
+      "bytes": 15096,
+      "sha256": "35f0ffcb2e4aa62f9772405ab699e0c84920375df833d7c48bbd2986efd0f8ae"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/Cargo.toml",
+      "bytes": 414,
+      "sha256": "1b6d88aa840330ba081d9d17c0d6f6663c9774f4dd47a9245a23a1d3de6ff9ba"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/cantilever.rs",
+      "bytes": 16169,
+      "sha256": "380c64103a5dea8051b9c81c1a309176629565fa756ff72ecd15d5c469524d07"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/deck.rs",
+      "bytes": 25324,
+      "sha256": "846ece02629715d48134c2424d8eed534caa69ddbbc445661d360096fe8b2d24"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/failure.rs",
+      "bytes": 8070,
+      "sha256": "6f38bf6002c60c9a9f0abf81e4bfb2d715e2eda4ed1cace3de9112d67b61a38f"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/frd.rs",
+      "bytes": 16045,
+      "sha256": "d8e00d94990e23986dd240883737f63bafaf7c09829af9f38c86cd38e18bc0e5"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/lib.rs",
+      "bytes": 1731,
+      "sha256": "5b584b2afe8efde54dbfdae9ccbf586c4ee48c1149c5886a60c781d396803e92"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/linalg.rs",
+      "bytes": 7327,
+      "sha256": "a79b725364034e75171f4bf3864aea23272ea75375b3930792f3a35e253386b2"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/loads.rs",
+      "bytes": 17451,
+      "sha256": "a47e2fdd08a8b4314781bc2cb2554aa31d1947380b606cccb3702ddb88a16920"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/material.rs",
+      "bytes": 25007,
+      "sha256": "46ab6c43e50d3e70677bfd2f97b67fe69a5f5c16dc9dca15bb2ba02272f26957"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/mesh.rs",
+      "bytes": 20444,
+      "sha256": "2e8cf334629d7867b9a3079ec4c607f8bdaf7abbb5a73fd7cdecdd33548e18fc"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/msh4.rs",
+      "bytes": 22830,
+      "sha256": "50482c947681d07a45a991ef1be6f4b6e72246aa88a38acb4d530a42979f6702"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/nodes_load.rs",
+      "bytes": 23493,
+      "sha256": "cafa38d312e3aab03bc14e83df048e4821a21f64c510629e9802c3acfb2b25d7"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/nodes_material.rs",
+      "bytes": 34426,
+      "sha256": "3d5e9c2d198a2b19eb068f0c12a4bd5c04d0d30b601731fa731fc4386d59880a"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/nodes_mesh.rs",
+      "bytes": 36713,
+      "sha256": "78c91687c6b8862ff45ed0d2166b605ffdcd3186b10b16de2d2827baf4181466"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/nodes_result.rs",
+      "bytes": 60238,
+      "sha256": "445383ed50a282e9c54d0edb1cb0f786a4e44c18a3c65a96e4cc658c1cb52729"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/nodes_solve.rs",
+      "bytes": 29757,
+      "sha256": "71f4c59088af8c2c65bde3753973ae63febf1c81dfa1ccca181a14208098fd75"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/refsolve.rs",
+      "bytes": 24726,
+      "sha256": "236b8df9e31b97931d1e7c21a944dce7d5e79122861e0552fa34d5523ed3d09f"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/solver.rs",
+      "bytes": 4417,
+      "sha256": "ebd3fd1a8ff69ecbab126ef3b39467823ee9df7a2721fa46e7a24e410622892b"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/sparse.rs",
+      "bytes": 10948,
+      "sha256": "8a536c4d990c48c4d13731ee72f8bda92ff575e93a0a1c543c7320c88a59681e"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/spatial.rs",
+      "bytes": 8106,
+      "sha256": "e15375202d8122fb5ab43648a1b7da4fee895269be6078c8fbc3d4d967d865b7"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/study.rs",
+      "bytes": 9743,
+      "sha256": "58ac1a68fb506582cd0bd3a4e406a2ca3dc994961ccf4cfb1fe9f9be1ad25791"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/tests.rs",
+      "bytes": 14139,
+      "sha256": "618294dc42e361be345f26224300f634bd4f6f5df2d894e95ee94f4d1c02b75c"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/thermal_check.rs",
+      "bytes": 18343,
+      "sha256": "b2b5dcc0145018be03ebf3353cb484e67682362e6ee00ff0647c056889dc9a7a"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/types.rs",
+      "bytes": 12175,
+      "sha256": "e17accf72e4f3476073e010c02cb3492fae6d64c9a687bc341ba6dd4063e60e9"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/src/util.rs",
+      "bytes": 2241,
+      "sha256": "3b4bd04ec5316f96be70f12ffefd9112d27d1c895924839b6e266cbdab82a903"
+    },
+    {
+      "path": "crates/vernon-nodes-fea/tests/solver_validation.rs",
+      "bytes": 15129,
+      "sha256": "fc6e9c6511d696b35f1312a4148a65fe4f5afc1adb93d16164aec31fa38516de"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/Cargo.toml",
+      "bytes": 387,
+      "sha256": "4b2b3db985283c1b9c78f29bb3705b98167f6de7e09ecbcc45020982dccefbdb"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/file.rs",
+      "bytes": 7347,
+      "sha256": "dce5d98bd1af93e58d641461be933189c68ac09ef00c4099ce97ac344522666e"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/lib.rs",
+      "bytes": 1383,
+      "sha256": "b264411c25929281528ec700e07c1739f57c860d84cf181c14afe7e42810d389"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/measure.rs",
+      "bytes": 6205,
+      "sha256": "8cb98714a6c2254353cc002318cac0881f61c90617847af6ba5acd79e4041f68"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/noise.rs",
+      "bytes": 4271,
+      "sha256": "82e4de73562006588a619117da07d88495de668d4ab2cad8f3d14c7af9cb3b24"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/primitives.rs",
+      "bytes": 20550,
+      "sha256": "d556dd0f9a3cf252bdfc7f82e0361edd6d30f9f1e6b000d0bfac0a629624d57d"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/select.rs",
+      "bytes": 15662,
+      "sha256": "52bc7885b20125dd755cdfefca9bfbd9fce3a8d5171f1d81069f57b66b477c4b"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/tests.rs",
+      "bytes": 43187,
+      "sha256": "8ce816902ac8b0d044a44a4d23a0cf765ac9632b9dd5f50d97db287cb2eceb2e"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/topology.rs",
+      "bytes": 22869,
+      "sha256": "c9ff8d5c140f01cfd58f01d60df43283770f9cb1ce1822a57adef2d9576d9a2b"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/util.rs",
+      "bytes": 10455,
+      "sha256": "f66caa56827ef3d75404d8a5cfdebec0dc5ca5cb5efe4c8d4a3f99f90fcf9ebd"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/src/xform.rs",
+      "bytes": 9881,
+      "sha256": "ab1e0985662aefe2c0f2a723525a4b72306015742717b7a9b4f1e1c697f2dd10"
+    },
+    {
+      "path": "crates/vernon-nodes-geo/tests/geo_props.rs",
+      "bytes": 20232,
+      "sha256": "a5152b316d8117280fc7ab7bda7a81363fe2a98b2597eedd2ba6993b06445f00"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/Cargo.toml",
+      "bytes": 400,
+      "sha256": "e9ad19c37bcb3fa6e3a9cb29a39f24d93026ec8caa25ce00e54fe7bd8db3c4bf"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/coast.rs",
+      "bytes": 27445,
+      "sha256": "c11bd731e19a8e9a0bf00735c978aa59a69e95570f9688870cdee7d031c4be44"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/cp.rs",
+      "bytes": 15728,
+      "sha256": "f02ddb86868bdb0f4170958a52310bfe832b7a4c628fd4e94823704ca72b3e33"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/gate.rs",
+      "bytes": 4816,
+      "sha256": "5b75d2a3e13f0bfa4525d2cebb9a8846ee7ad76b86a9d7ec8a35afcbb1ceaad8"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/lapsim.rs",
+      "bytes": 17345,
+      "sha256": "718c66bf43c448dd2e986c6f78fe3f84d782931f7c58f16ee934fe0c105b24ab"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/lib.rs",
+      "bytes": 1450,
+      "sha256": "1fcbbd9e041e2fb591cccdef456ea2eada1e8ec2ffc27f7741ffd6570b43e89d"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/nodes_calc.rs",
+      "bytes": 32527,
+      "sha256": "c6324565c0704c41d8555580f6f66a8723db9094fc614079304cd73b441010b5"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/nodes_gate.rs",
+      "bytes": 5341,
+      "sha256": "62f582e3bbc477537b03b2c30f97445f86690bbeb33c09f6a9fb7e4a9e281e6d"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/nodes_lap.rs",
+      "bytes": 16980,
+      "sha256": "ec7675b825c94ac96957d9b3115b509fae471d800c856cf9f9d4eec80828183e"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/nodes_track.rs",
+      "bytes": 12294,
+      "sha256": "f7d743893299c41fd9622f5822b4a257b41b2f4b1f2158308e5f442ced5f1c90"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/nodes_valid.rs",
+      "bytes": 40102,
+      "sha256": "4146d28a9861de159ff8cbb81bc6dc956b31979cf8d505a096eff023bd077939"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/physics.rs",
+      "bytes": 16191,
+      "sha256": "d41c1209105c106b744812772063393ac9377a36a59fb4b6d32f7c02881869c2"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/tests.rs",
+      "bytes": 95503,
+      "sha256": "852ba0adfe3ea7e10ea52c2cf4e7b08bac978b44cbfb06148722436025b34aee"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/track.rs",
+      "bytes": 23416,
+      "sha256": "8d0ec1a452527217770b6eb3d7af3f077d5b89b778eea35928730a5651554a00"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/tuft.rs",
+      "bytes": 12956,
+      "sha256": "c07b981f64ea2f7b6f002b829f672f535bf7d99c37362d213e5d4991f0121b5a"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/tuft_detect.rs",
+      "bytes": 22915,
+      "sha256": "44476292206fcca04b78f217cd86e17168a7df6cfccdb3d5137aa145e5168696"
+    },
+    {
+      "path": "crates/vernon-nodes-perf/src/util.rs",
+      "bytes": 6497,
+      "sha256": "9dadc79af3c524a2081d42a79e64d5ba46f5f89f1b5f434b35dcff5afa9af850"
+    },
+    {
+      "path": "crates/vernon-nodes-print/Cargo.toml",
+      "bytes": 499,
+      "sha256": "786b403229458721c8076586be107b6bf05b68e3ecd0ebc5a0a9adf5d3a5c48e"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/common.rs",
+      "bytes": 7823,
+      "sha256": "9aececd766c33330b5e83e1c5dfa1aec8d6fb186ffa6b1a425287cff2b0b94ba"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/curtain.rs",
+      "bytes": 18728,
+      "sha256": "8c0a23a0598643532f32e2ebc76a3d997d9549777c9c4e68e4893a25ea4c1b3a"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/cut.rs",
+      "bytes": 23144,
+      "sha256": "93b8c08697f08b54c06ff88e1e8e85cf1e8059b29954bbf3f68e2ea969c763d5"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/dialects.rs",
+      "bytes": 22870,
+      "sha256": "df182c402deddeaa2acadabd4294fb05c5eb1dfed851c0320b6bd55fefffd75b"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/fit.rs",
+      "bytes": 14698,
+      "sha256": "cb6bfd28af65e6c76aeea72c441ed0300d3d3b820763096c4ade736b7970fd5d"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/gcode.rs",
+      "bytes": 18842,
+      "sha256": "8cf32b7c97ea46f18ea4ba12f7a6826724ccb5c3575b8db0c509370fbde5a834"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/gcode_check.rs",
+      "bytes": 23860,
+      "sha256": "3f4b642f0b72729f879abac65f4aa9d6463fc1a607db33a1ec1b1f620e395674"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/hierarchy.rs",
+      "bytes": 23673,
+      "sha256": "c559a3ce6982b6162b1ccc1d8109861a44a3b82aa3040ba13c3f838b2de4a31f"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/island_select.rs",
+      "bytes": 12104,
+      "sha256": "8980c1a3548d0d43426f02acd7700de330705cafffd1eda298cb087e24cc873d"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/joints.rs",
+      "bytes": 26891,
+      "sha256": "97c8b1d42f6bbb4b51fe9956fea2ba1e69ffa8dd021d2440e347cb5b933fb2ee"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/lib.rs",
+      "bytes": 7527,
+      "sha256": "d20f92073a3555a16c72993356e454b5a4deefc6ce87973fe0e8d0c7b33776f8"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/mesh.rs",
+      "bytes": 7654,
+      "sha256": "73f8eea3acdc21e7fa5bbd9a1e3178a2a31860d575463a263cd1c8c6878742d9"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/nodes_cut.rs",
+      "bytes": 51151,
+      "sha256": "6489f4956813721a897bf85b1fec7465063e229c83b82de8c5752b7410dc13a6"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/nodes_fit.rs",
+      "bytes": 32885,
+      "sha256": "1ba288a550e604f21ea4154f9913b45116782f3b4a05a91c324873e22f7ebc59"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/nodes_joints.rs",
+      "bytes": 28032,
+      "sha256": "a029f424c0016712afbc6a49ea18d76f97a60c6ebd60dce2002256c44fda7fbe"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/nodes_pack.rs",
+      "bytes": 58598,
+      "sha256": "019f2ed9c0910c84451ab12fc54fdddc0170c99ba91674ab86c9e5b97740187e"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/nodes_split.rs",
+      "bytes": 39013,
+      "sha256": "97b92671ea4cf88bde4a5eeb41cf75e571fb6c88c46c12ba3e53376da12e448b"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/orient.rs",
+      "bytes": 13118,
+      "sha256": "173a731948503843f02972102d13cfdee31b1c75efbe3dda79401e654641ff10"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/package.rs",
+      "bytes": 7557,
+      "sha256": "93ccfc9ff1541895fd8e9f9c0247ba19e7551b22aaaf084b63b3e2af71d50a68"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/partition.rs",
+      "bytes": 19906,
+      "sha256": "ddc9f9f2a08d483c836bb087d7bcc33035a00b03fb8d63c63f4df5c7e77cd2cd"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/partition_search.rs",
+      "bytes": 14583,
+      "sha256": "5462eafe610c222994e0138d3005cf430b8fd5c327604abf4cc366b734909f4b"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/poly.rs",
+      "bytes": 15072,
+      "sha256": "f01e035551a564f042c80feedee26c76bd8c9843de7b4aeef424ddcebe4e87a1"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/polyline_project.rs",
+      "bytes": 36494,
+      "sha256": "d89167cfdd45d2132bf70e1456103e91458228abada4a5e11149bcd759fe5ad5"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/profile_schema.rs",
+      "bytes": 21359,
+      "sha256": "1d9b11fd012d20bf6c1691a00566e687e7a089fc8982ae8e0af40e708a63c06c"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/profiles.rs",
+      "bytes": 10001,
+      "sha256": "833699dffa81718e3ca991f97283b18f4e348d8843cf165121197bc0b3daf310"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/script_bridge.rs",
+      "bytes": 20302,
+      "sha256": "427f0f0a0d40aa356ac5a2ed6b13a235086660b6af5da541ee1370987463ab12"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/script_template.rs",
+      "bytes": 4706,
+      "sha256": "3a8b07e63f8655d7a62e2e5d1c909f35a02ee43ba6aef1c62ab8bfd548606806"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/slicer.rs",
+      "bytes": 17583,
+      "sha256": "711610cb54955b9c59383e7ad108d9af785f5283f207b081426fd054bef4e789"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/snap.rs",
+      "bytes": 4643,
+      "sha256": "8ea33f6d6b0a281a3201f656e285a876ec0c5d797a86448e24eecdfdcc16ce3c"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/snap_geometry.rs",
+      "bytes": 11944,
+      "sha256": "88c18458e61fc6361a8fd7a935e845337e43a5dc5fc8062b8d0a473d6bc06dad"
+    },
+    {
+      "path": "crates/vernon-nodes-print/src/upload.rs",
+      "bytes": 19211,
+      "sha256": "1078e176d2b98f0d04facbf2e3dc633c872603bc9c8ff71a68e1dda6767d074e"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/Cargo.toml",
+      "bytes": 420,
+      "sha256": "38db247c939b818868208c511d91866ba9c62e7d241f63e0563fb60c507de6cc"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/bvh.rs",
+      "bytes": 6165,
+      "sha256": "087300580688e074dc7bb78c97d3218928093ea4c710294834b27c5080ded7d3"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/flatten.rs",
+      "bytes": 65579,
+      "sha256": "479b75b6b71ad3f36b9175153f92de9b9c3f08b6cef3c7ce7909fd3b1007ceb8"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/flatten_constraints.rs",
+      "bytes": 48997,
+      "sha256": "32a2cd4d46e9aca2241df8ce97ddf97484fea3b898e6540adf2aba9dd0728416"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/lib.rs",
+      "bytes": 1725,
+      "sha256": "2a8297c0e44adb94f68bfa5ab1213d39b3b60cf6bc2447019fc75dbc597e35a4"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/lscm.rs",
+      "bytes": 23524,
+      "sha256": "1d85873397df04ad378a527bbbdd4780a2d027693aa464b0bc8345069e18c0f5"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/ply_shear.rs",
+      "bytes": 17916,
+      "sha256": "56bba5c6af27eb0b4e870a7c319cd8e3b432502640eb76731f8dc60fc07ff0fb"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/radiation.rs",
+      "bytes": 31714,
+      "sha256": "8e16291064a4a98ab6a12036726e11c5459281265bb708122685ed691587920c"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/sky.rs",
+      "bytes": 15023,
+      "sha256": "65e87eeace674dc3583fbfdc25e2b74ac6c8e43ad65f86bfe73a86a522804e81"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/sparse.rs",
+      "bytes": 5010,
+      "sha256": "c45a872e24acbbb352eb91ab3c0f64ff994f46b74918a4221bcc1bf252aac3f3"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/strain.rs",
+      "bytes": 17886,
+      "sha256": "c812827ee0cd70fb2ef2505f5fc8aa0407270a0fd46569c59d1059d6c9dec123"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/sun.rs",
+      "bytes": 21151,
+      "sha256": "57d6e24a181dd5235878e2ce08d6047a22491f46689c324d884f98c9681e5dd2"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/tests.rs",
+      "bytes": 108088,
+      "sha256": "515c0bcdc41a23a8bd7015ca9edf876ad9a8355c6ea79f7583136bbed636d18e"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/thermal.rs",
+      "bytes": 34995,
+      "sha256": "0f20d214e27c2420347e06cebfd5f37afd6df6263782845bffc67251df7b7a4c"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/topo.rs",
+      "bytes": 15060,
+      "sha256": "85af31d3ae4a3651f850c9dbbbadb33e78e9d9a6b180514c188f701d2b260e72"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/util.rs",
+      "bytes": 4713,
+      "sha256": "b9e0abdb680af96e1252e1ea0bcb71bd8212106aa7093ff463691c534c91120e"
+    },
+    {
+      "path": "crates/vernon-nodes-solar/src/weather.rs",
+      "bytes": 23460,
+      "sha256": "cb43f3ee5b0ee09212d5ea28bfaf13fec1f8c658d10e04496bd092902f6e5391"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/Cargo.toml",
+      "bytes": 507,
+      "sha256": "914b614801276a8e9e8413d175e3b90b2fb949040e8d1dc212dd5304fb29cfc7"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/autosurface.rs",
+      "bytes": 20552,
+      "sha256": "cbe20c5a01792da688cd28f7e716802a5cd53e997a4ff09995dd1e4be3589781"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/bvh.rs",
+      "bytes": 12782,
+      "sha256": "bcb7d6b6b62278f921452762474a5dc2fad338f8d82fb7162de9c57443bed9d9"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/continuity.rs",
+      "bytes": 11577,
+      "sha256": "e680f1815df7d0d2baa40f216c2ef32321e669a5edf70b56b85d45e0f74536ae"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/convert.rs",
+      "bytes": 52347,
+      "sha256": "86f022b997e4567e09beae690358bae3ffb147f0e43c9a64379d2e69e2673ce4"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/curvefit.rs",
+      "bytes": 27912,
+      "sha256": "59f5ec865573af2caba73fedda9dfdbfa19b77ef6e1e43fdfac7e6263548b021"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/deviation.rs",
+      "bytes": 14920,
+      "sha256": "83b678aae8eda057e361ba0ae099b536a40ec7b5c28e6128378daf635a475115"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/field_remesh.rs",
+      "bytes": 28247,
+      "sha256": "df1b29e4351c31b1a87b89bf524accbbce11128eb41d4ffe453162390d982f4e"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/fit.rs",
+      "bytes": 37539,
+      "sha256": "87bdca2de9d069ef9bb030cd7c8664e158492e2d155bdc114dde0747aa120cff"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/lib.rs",
+      "bytes": 16736,
+      "sha256": "063862d1f8ba662055f1caf26039556f1897483801d2cbd8a225d385c9c21098"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/linalg.rs",
+      "bytes": 8758,
+      "sha256": "7672e977115eb256c14f52ee48ef4dfb532207a16ab537182ebfc784759ab5f9"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/nurbs.rs",
+      "bytes": 40369,
+      "sha256": "5545ef1ddac5661aaa95d3aa9e26f37a530bd690bac4d71904e278fab6704f4b"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/patch_network.rs",
+      "bytes": 20398,
+      "sha256": "997b44e063102d4ecda8a175e0c64c2b5e0430957289d532bb6be325f79b18ad"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/patchnodes.rs",
+      "bytes": 41499,
+      "sha256": "8025291f234f46ab7461af2605f52777b7c7749f5bff12628ac4bb43671a2f0b"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/patchops.rs",
+      "bytes": 8522,
+      "sha256": "973b112bb24e7c2ad55d1474be3f98bd316ed7521f5653e0c4eba6d4bccdaf2c"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/prismatic.rs",
+      "bytes": 25960,
+      "sha256": "276d8c6909945df1868e5832899de0ac00e54be147b376146a2dad5a89c9176f"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/quad.rs",
+      "bytes": 41011,
+      "sha256": "d261055e96eb8cff23d98b5dcc11c80fa279b2039953640016e2abf3a38dd2de"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/remesh_fields.rs",
+      "bytes": 22820,
+      "sha256": "caae1f50156cb36fef44817539a78b7050276dc871729a4ea2da9a3633ceb620"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/remesh_symmetry.rs",
+      "bytes": 15545,
+      "sha256": "740ec77e2c1a47594bbf44758ce1ce900f5e7a0319200dd4dc54a057d1ced029"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/sections.rs",
+      "bytes": 11653,
+      "sha256": "90fdc916e06b24fb3a59cdedacad3ce0c138b43e8c0d2fbb846580836c477a10"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/segment.rs",
+      "bytes": 52612,
+      "sha256": "1cd0ce426c2279440b1f6d0edcb77357784dd46a24f006304fbef8af023eeb1d"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/step.rs",
+      "bytes": 23436,
+      "sha256": "c0837bfc1b49740305bf6d95c50f966ce67356d6d94df172127670796687ccc8"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/step_format.rs",
+      "bytes": 36628,
+      "sha256": "17f6db43d6f34d3d475ad667f270c2e81a864ded58ce1ca229aa6015eea1c40e"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/step_validate.rs",
+      "bytes": 28827,
+      "sha256": "a4c0fab865ebad34bbd9a77486627ccf22575f139c87cd2c11e8123f7915b6d6"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/subd.rs",
+      "bytes": 30490,
+      "sha256": "2b0cadcc2bad24e3ffe7eb8cd42f537509a8225cd7d604b275e8c2a0bc920bec"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/subd_nurbs.rs",
+      "bytes": 65581,
+      "sha256": "58f14d4ad40e8c139df0a76e8689f897440b160f5f44180cae36fe81b46d8916"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/testutil.rs",
+      "bytes": 9468,
+      "sha256": "16920f41f4e4e0c69d2e17e2550aaf69b0947e3a73368fcaed7b00f9e20096a0"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/topology.rs",
+      "bytes": 13881,
+      "sha256": "5c42d9fe6efe8e47ca371a93870067503904dabc3c8bf0d2588487dade9ce2a5"
+    },
+    {
+      "path": "crates/vernon-nodes-surface/src/util.rs",
+      "bytes": 8128,
+      "sha256": "48f4afd9df77fd0637b6a8631be1d5ebc62ca78f51752f53625215b2ca0a5c62"
+    },
+    {
+      "path": "crates/vernon-render/Cargo.toml",
+      "bytes": 618,
+      "sha256": "9f9939173b64c1a2d3d9d16a502345f8b430d6b714603e6fbcb31553d0eda0fe"
+    },
+    {
+      "path": "crates/vernon-render/src/camera.rs",
+      "bytes": 22884,
+      "sha256": "ffa3d9377e7c440c8fa7cb26bc0858682073369fbabb7e151106ebabe21ecc34"
+    },
+    {
+      "path": "crates/vernon-render/src/grid.rs",
+      "bytes": 4272,
+      "sha256": "6513ce50a09174afdea6ffaa607a053d160ddf4b778dd55e14c27da32f5c527c"
+    },
+    {
+      "path": "crates/vernon-render/src/lib.rs",
+      "bytes": 2255,
+      "sha256": "f959ca68448deb38a289cc0afbf2fe25d4eb0c4b942d2d92ffa423f48f7d3871"
+    },
+    {
+      "path": "crates/vernon-render/src/mesh.rs",
+      "bytes": 15329,
+      "sha256": "7fe397485e5a95c7c96f186aeb646c0eaf04ce3d02584168df5aae5cf1f25258"
+    },
+    {
+      "path": "crates/vernon-render/src/navcube.rs",
+      "bytes": 14837,
+      "sha256": "511df93720e42a714e0ef58226651758bf0d73f3be8b69d3ca6a441da71e8fc4"
+    },
+    {
+      "path": "crates/vernon-render/src/renderer.rs",
+      "bytes": 56262,
+      "sha256": "f01df06fae698d9bdbdf2be2986c205923226bf84c82ec683dd718c99d0af95f"
+    },
+    {
+      "path": "crates/vernon-render/src/shader.wgsl",
+      "bytes": 4346,
+      "sha256": "d9fd5e8285b499275436242616222c9cd6c672b79973d9cf0bd2c47ca3683b65"
+    },
+    {
+      "path": "crates/vernon-render/tests/gpu_smoke.rs",
+      "bytes": 7974,
+      "sha256": "cc431ba4aa9408184f5b3c00f174f010c567e5ab06db950a703ef46427d32a83"
+    },
+    {
+      "path": "deny.toml",
+      "bytes": 1485,
+      "sha256": "e226a16f0bc86db17ef073a7b91d44300bf31104d6522986b08df4762a947ee3"
+    },
+    {
+      "path": "examples/bodykit_pipeline.vrn",
+      "bytes": 6607,
+      "sha256": "83baa1e6c266069880469a0b9aad561db6a2a840108c41141177dbd8ca0c2103"
+    },
+    {
+      "path": "examples/mount_strength.vrn",
+      "bytes": 1938,
+      "sha256": "608fde90bd60eef83ecd4308969285edd21c9f17e403d50705a2dc45043e1a22"
+    },
+    {
+      "path": "packaging/README.txt",
+      "bytes": 2988,
+      "sha256": "968a3e1529976dd7a0c9df1b1072249a29ad58a7c4aee79eb87bdfa0a751b8fb"
+    },
+    {
+      "path": "packaging/agent/README.md",
+      "bytes": 1808,
+      "sha256": "8276d2bcdf505ef9faf266ca1643b7e5c35a5602027b71da0e5ad8ddd9321f01"
+    },
+    {
+      "path": "packaging/installer/install.cmd",
+      "bytes": 98,
+      "sha256": "debbab6050fd3f643fd0556e0a83a47bc82e0953294bcb5327c2ccc6ddd5bbf3"
+    },
+    {
+      "path": "packaging/installer/install.ps1",
+      "bytes": 4456,
+      "sha256": "7666b5e9ffff3a51392d8eefbfd2513b878047f1e0e93d4445900b1cde854ffe"
+    },
+    {
+      "path": "packaging/installer/lib.ps1",
+      "bytes": 7180,
+      "sha256": "29d85d04f40929fe6db7fbb9a345c20cbe749ed2022ec804a742e1df9542f426"
+    },
+    {
+      "path": "packaging/installer/uninstall.cmd",
+      "bytes": 110,
+      "sha256": "6b6b8ca0e3d94c46bf36bd18fbffd05ccf1fdd68b17f836ab827dda29b62ee8d"
+    },
+    {
+      "path": "packaging/installer/uninstall.ps1",
+      "bytes": 1423,
+      "sha256": "92084666f02e0959aa011aea96f6e841f6dad7e84eb3f4d745e800ac3305a5f5"
+    },
+    {
+      "path": "packaging/installer/vernon.iss",
+      "bytes": 4863,
+      "sha256": "b2545a0a35ce4ca1ad3de7af52a8eef12730368530b8c68b0f166c93ec28099a"
+    },
+    {
+      "path": "packaging/tools/README.md",
+      "bytes": 2313,
+      "sha256": "8ba5341d15aa313ab425ca257fda61fde97cc8cd7e67f6719d44286047aa142a"
+    },
+    {
+      "path": "scripts/ai/domino_bridge.py",
+      "bytes": 8907,
+      "sha256": "ac79103d2ab3259f6599a97ee914a78679245493bce4a9ddab1fe1b395cd3570"
+    },
+    {
+      "path": "scripts/ai/partcrafter_bridge.py",
+      "bytes": 6754,
+      "sha256": "fe72503b5d251f19578db6e604228c3770a6905789951958e12de90245fe81c8"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-diagnostic-c0-gate.ps1",
+      "bytes": 4277,
+      "sha256": "0588853a103878970b126c59734c382a85e81b946ac0af08c0901f0e018c81da"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-fixture-policy.sh",
+      "bytes": 1881,
+      "sha256": "a2e72469bd02c8455ce1ffc4bdfe7d5038a0472ae6621cc293e1b2514c55e52e"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-memory-sampler.ps1",
+      "bytes": 2980,
+      "sha256": "7832b4bb9eac2425ac615f589d72a968ecd36d2ebb99b030d6551c067f726746"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-sizing-cleanup.ps1",
+      "bytes": 8195,
+      "sha256": "271005bad231e997ab6c2bc952abb98de35014936c05ec203d1036f315e39d7c"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-sizing-environment.sh",
+      "bytes": 7016,
+      "sha256": "922e15bedd48b74ae6b3bf17ac78aefc5d2b7f35073c4192a735bac972a7baa9"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-sizing-policy.sh",
+      "bytes": 2105,
+      "sha256": "83c683d6b2ffbe32bfa3026b6d68a301cb021f69b6d0d801fee2a1abf8458150"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-solve-environment.sh",
+      "bytes": 3400,
+      "sha256": "f87c19f2f2aaf28f1ad26a2df094aa3ba362cff79f32fc8d102252e566941c40"
+    },
+    {
+      "path": "scripts/cfd/test-wp9-solve-policy.sh",
+      "bytes": 2934,
+      "sha256": "f7b161f149bfcd395c9a203fa506888443b5e3b9679a2cb0e4bd41917e4103d3"
+    },
+    {
+      "path": "scripts/cfd/wp9-cfd-smoke.sh",
+      "bytes": 6401,
+      "sha256": "3ad2a0bab452c779a9a6228af0fb20df04f3d2c43fac80d04a95aabc91c64018"
+    },
+    {
+      "path": "scripts/cfd/wp9-diagnostic-c0-gate.ps1",
+      "bytes": 5200,
+      "sha256": "4ecfd1baebe1335f984e103fb5ffb85fef3e00f2d39fbabffec522dc52a177a7"
+    },
+    {
+      "path": "scripts/cfd/wp9-diagnostic-fixture-env.sh",
+      "bytes": 5767,
+      "sha256": "a033b0b1a72b1d4275c28fde93b623bc9baf6eaa68786d2ef273c811acaaaa70"
+    },
+    {
+      "path": "scripts/cfd/wp9-location-analysis.sh",
+      "bytes": 3103,
+      "sha256": "d9fbf65c7a766bb625860ea8adbffc0429f588cdd467c1abe9d25f7e2f50c666"
+    },
+    {
+      "path": "scripts/cfd/wp9-location/wp9LocationDict",
+      "bytes": 17760,
+      "sha256": "39b2030d6f1a05dbf7e6bc6583da00721266ac826026e329ba77232934d33ae2"
+    },
+    {
+      "path": "scripts/cfd/wp9-memory-sampler.ps1",
+      "bytes": 9012,
+      "sha256": "2d72a9841e95c788eb8a3e950aa41cc7db83f7f928dc62bf37afec4b0ce3720f"
+    },
+    {
+      "path": "scripts/cfd/wp9-mesh-fix.sh",
+      "bytes": 7312,
+      "sha256": "a5eecd6d985c840f186847897d3411ee12d601a8edc0c96832e24a20db894357"
+    },
+    {
+      "path": "scripts/cfd/wp9-mesh-fix/wp9MeshMetricDict",
+      "bytes": 7257,
+      "sha256": "afc0fa5b160a39beb3600c46d2b01d0af2631e1940a6bdcc60fdb5701a235fc3"
+    },
+    {
+      "path": "scripts/cfd/wp9-replication-sizing-env.sh",
+      "bytes": 6152,
+      "sha256": "a302d3a00b634d982ff7c5529d9e3e9a34f64d184675d28d4ee66b8ed51c1042"
+    },
+    {
+      "path": "scripts/cfd/wp9-replication-solve-env.sh",
+      "bytes": 6353,
+      "sha256": "fade58f2113690b5dbcd28787fe0b3628f48e5dcbfc447fa26961474b90bedf1"
+    },
+    {
+      "path": "scripts/cfd/wp9-sizing-cleanup.ps1",
+      "bytes": 15244,
+      "sha256": "7125300a27b29aeae2350c86fa770700e9363485fdc8334c27d81a16dfd07ae9"
+    },
+    {
+      "path": "scripts/dev-env.ps1",
+      "bytes": 445,
+      "sha256": "69b884bbd2afbbe9a9971faddd501b81aab14723b7442a7223731e489547c56b"
+    },
+    {
+      "path": "scripts/golden/blender_subd.py",
+      "bytes": 1477,
+      "sha256": "cbffb2f847f033dbc3e53fdb02f6b1e31b50130371ac3fba4008658869e9af16"
+    },
+    {
+      "path": "scripts/release/check-deps.ps1",
+      "bytes": 2541,
+      "sha256": "6bd2b474bc5c417ceb01ebaf3b76034129455df7f587f794d7495c5741b5a5fd"
+    },
+    {
+      "path": "scripts/release/package-selftest.ps1",
+      "bytes": 10003,
+      "sha256": "1412e7628160c1d26bd30b167e70103f8b5c329b233abdde4c027f1490367d5a"
+    },
+    {
+      "path": "scripts/release/package.ps1",
+      "bytes": 6143,
+      "sha256": "1b8f38166c8cee74a3dfcd663e38dfaecf254ee1a0103353c6b5f00fb1083f6c"
+    },
+    {
+      "path": "scripts/release/third-party-licenses.ps1",
+      "bytes": 4147,
+      "sha256": "e4e7bbcc90467f2f05529389f1738d5d385d171e544ade03f957d42c51e277ad"
+    },
+    {
+      "path": "scripts/setup/prepare-drivaer-data.ps1",
+      "bytes": 2761,
+      "sha256": "4e9b86c8724c7b1a21475e04cd4e7da6f625204b68dff5d126861ce98233fe7f"
+    },
+    {
+      "path": "scripts/setup/setup-dev.ps1",
+      "bytes": 2529,
+      "sha256": "25ef4d91042bce07b920edd6cbf6ef49763845fc5692218d48fb757ccdea85c9"
+    },
+    {
+      "path": "scripts/setup/setup-wp9-openfoam.ps1",
+      "bytes": 2949,
+      "sha256": "247a4a7e6901fad0f690d5effd1b9cc77ed963d55a25a816642ed2f1141089b0"
+    },
+    {
+      "path": "scripts/setup/setup-wp9-openfoam.sh",
+      "bytes": 2829,
+      "sha256": "7e596d1fd99a59ca95016de4ac9f4baeafda4c403e657b1bddfe8b0f0fd564de"
+    },
+    {
+      "path": "scripts/setup/setup-wp9-ubuntu.ps1",
+      "bytes": 5535,
+      "sha256": "735313b982397dbdb35eac677c7964a6f51b90987710e6b79a93ab9e82367972"
+    },
+    {
+      "path": "scripts/setup/setup-wp9-wsl.ps1",
+      "bytes": 11622,
+      "sha256": "86af9bdf2dabbcc27e56588ca08a44ecc912dc7331aebabbd2e5974481dd26be"
+    },
+    {
+      "path": "scripts/verification/replication-inputs.ps1",
+      "bytes": 2335,
+      "sha256": "af4d518af5f616fb01d7bbe08fa78798b3c78c72dbfff00291db064a3a5e99ec"
+    },
+    {
+      "path": "scripts/verification/start-verification.ps1",
+      "bytes": 3284,
+      "sha256": "c33bf44ed0a3a332f1af01c8e01b31cf4a2d9a36203509a6da2c56eabca26c8e"
+    },
+    {
+      "path": "scripts/verification/stop-verification.ps1",
+      "bytes": 1431,
+      "sha256": "f4819709bba92a0cb3ee84444884ae082e7566f4258fed31eab2f9d175864189"
+    },
+    {
+      "path": "scripts/verification/test-replication-inputs.ps1",
+      "bytes": 2311,
+      "sha256": "e60cc7e4e6110f50209bb4afe73bb00b67193b6c1e2d57be6fe319a5e8063e85"
+    },
+    {
+      "path": "scripts/verification/test-verification.ps1",
+      "bytes": 52147,
+      "sha256": "f50e96a505159aa1f07be07b62c1b7bf6820fdb00f8346ebfedbbe4bcc161550"
+    },
+    {
+      "path": "scripts/verification/verification-status.ps1",
+      "bytes": 3749,
+      "sha256": "cc88d33991bf2ee8d8e178411057f0399af3a9fd3c12f029de20c54e924201d2"
+    },
+    {
+      "path": "scripts/verification/verification.ps1",
+      "bytes": 60540,
+      "sha256": "e3cc38c4dbfb49eb0c6248df3cf6e16fec1698dff70789d70debaa1b12da529f"
+    }
+  ]
+}

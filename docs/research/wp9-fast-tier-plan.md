@@ -455,8 +455,388 @@ cells the spec gives for low-Re); and then a full-body case to remove the
 half-model approximation. Each is a bounded code or setup change; none is
 an averaging problem.
 
+**2026-11-15, time step from a wake Courant target (user: "Time step from
+Courant").** Harness changes (unit-tested): `VERNON_FAST_WAKE_CO` sets the
+fixed step so the free-stream Courant number in the near-wake cells
+(dx0 / 2³) does not exceed the target, rounded up to an integer number of
+steps per CTU (`courant_step`); without it the old CTU/100 rule stands, so
+earlier checkpoints stay valid. A seeded run may now change its step: the
+case is written at the seed's step so the full identity and recipe check
+still applies, then switched to the new step, the restart time records are
+removed so the solver takes it, and half a convective unit of adjustment
+precedes the averaging. The row records the step policy and the change.
+
+**`fast-ahmedml25-dx0708-20261115-f` (0.9M mesh, seeded from `-e` at 29
+CTU, wake Courant 1 → 118 steps per CTU, Δt 2.21e-4 s): PASS, 56 min. Cd
+0.245 ± 0.002 over cumulative 29.5–35.5 CTU, −12.2% against the dataset's
+0.279.** Trend 0.22%/CTU and halves 1.3%, neither significant; ESS 11.7;
+per-step rule on all 709 steps (Courant peak 17.0 in the wall layers);
+half-step 0.240 ± 0.008, difference 0.005, allowed 0.015: agrees.
+
+**What the time step changed.** The value did not move: 0.241–0.245 at
+CTU/100 (`-d`, `-e`) and 0.245 at the wake-Courant step. The half-step check
+now agrees, but partly because its own interval is wider here (0.008 against
+0.0003 in `-d`); its windows also follow the main window in time, so slow
+wake drift and step sensitivity are mixed in one test. The low drag on the
+finer mesh is not a time-step effect. That leaves the wall treatment (body
+y+ mean 55 with a minimum near 2) and the half model as the candidates, in
+that order of cost.
+
+**2026-11-16, wall layers fixed from a y+ estimate (user: "Wall-layer y+").**
+Cause found: `cfd.mesh_setup`'s default layer sizing (`relative_final`) puts
+the final layer at half the local cell, so the first layer shrank with the
+grid (1.39 mm at 0.5M, 1.07 mm at 0.9M) and the grid study also changed the
+wall treatment. The mesher now warns when that mode is in use and its y+
+estimate is more than 2× from `yplus_target` (default unchanged; test). The
+harness gains `VERNON_FAST_YPLUS` (`first_layer_yplus` mode, same first layer
+on every grid; part of the mesh identity only when set) and records the
+measured wall y+ per patch. With an estimate of 100 the first layer is 0.95
+mm on both grids, and the measured body y+ is a steady **mean 50–51 on both**
+(min 0.6–2.8, max 448–563). Both chains used the near-wake Courant-1 step.
+Two harness fixes on the way: `BOUNDARY_CTU` raised to 1e-3 (at 91 steps per
+CTU the accumulated times fell further short of a boundary), and the
+no-advance guard stopped such a run cleanly.
+
+| Grid | Run | Window (CTU) | Cd ± s.e. | Half-step (diff / allowed) | Gate |
+|---|---|---|---|---|---|
+| 0.45M | `yp100-dx0920-b` | 8–14 | 0.276 ± 0.004 | 0.018 / 0.012 | not passed |
+| 0.45M | `yp100-dx0920-c` | 14–21 | **0.251 ± 0.005** | 0.001 / 0.010 | **PASS** (22 min) |
+| 0.88M | `yp100-dx0708-b` | 7–13 | 0.257 ± 0.003 | — (budget) | not passed |
+| 0.88M | `yp100-dx0708-c` | 13–19 | **0.247 ± 0.002** | 0.0045 / 0.0040 | not passed (half-step) |
+| 0.88M | `yp100-dx0708-d` | 19–25 | **0.243 ± 0.003** | 0.0197 / 0.0072 | not passed (half-step) |
+
+**What the y+ fix shows.** With the wall model held fixed the two grids now
+agree: Cd 0.251 (0.45M) against 0.243–0.247 (0.88M), 2–3% apart, against
+0.267 vs 0.241–0.245 before (9% apart, with the wall model changing between
+them). The relative layers were behind the grid inconsistency. The result
+on both grids is still about 10–12% under the dataset's 0.279: on this
+setup the fast tier settles near Cd 0.245–0.25 for the stilt-free body.
+
+**What the half-step check shows.** On the 0.88M grid the half-step windows
+fell on both sides of their main windows (−0.0045, then +0.0197), each by
+more than the allowed difference, and the 0.45M chain passed once and failed
+once. The half-step segment averages only 1 CTU and follows the main window
+in time, so slow wake swings of about ±0.02 dominate it; it does not isolate
+time-step sensitivity at this window length. A meaningful check needs a
+longer half-step window (3+ CTU), which does not fit one hour on the 0.88M
+grid; it would need its own seeded hour.
+
+**Remaining gap to the reference.** The dataset's runs are full bodies on
+3.6M–35M cells with SA-DDES; ours are half bodies on 0.45–0.88M cells with
+SST-DDES and wall functions. The next candidates, in order of cost: the
+half-step check on its own hour (to settle the step), a full body (removes
+the symmetry plane, doubles the cells), and a y+ ≈ 1 layer study (needs the
+1.5M+ cells the spec gives for low-Re, beyond one hour per window here).
+
+**2026-11-16, full body (user: "Full body").** Harness option
+`VERNON_FAST_FULL_BODY` meshes and solves both sides (vehicle preparation and
+tunnel without the symmetry plane; reference area the whole frontal area;
+test). Same settings as the 0.45M half chain otherwise: dx0 0.092, first
+layer 0.95 mm (y+ estimate 100), near-wake Courant 1 (91 steps per CTU).
+Mesh 871,747 cells (1.93× the half model), non-orthogonality 63.0°, skewness
+2.72, layers 99.95%; body y+ mean 50.5–50.8, as on the half model.
+
+| Run | Window (CTU) | Cd ± s.e. | Outcome |
+|---|---|---|---|
+| `full-…-a` (fresh) | 2–8 | 0.295 ± 0.007 | budget; trend 2.4%/CTU |
+| `full-…-b` | 8–17 | 0.255 ± 0.006 | budget; trend 1.5%/CTU |
+| `full-…-c` | 17–25 | **0.252 ± 0.002** | window passed; half-step got no samples (WSL start timed out while the previous step's process was exiting) |
+| `full-…-d` | 25–31 | **0.246 ± 0.002** | window passed; half-step 0.241, difference 0.005 against 0.0042 allowed |
+
+**Half model against full body, same grid and wall model:** half 0.251 ±
+0.005 (14–21 CTU), full 0.252 ± 0.002 (17–25) and 0.246 ± 0.002 (25–31). The
+symmetry plane is not the cause of the gap to the reference; the full body
+also settles near Cd 0.245–0.25, 10–12% under the dataset's 0.279. A harness
+fix on the way: a step whose WSL start timed out before any time step ran is
+retried once after 30 s (test).
+
+**Where the gap now points.** Grid (0.45M vs 0.88M), time step (CTU/100 vs
+Courant 1), wall-layer sizing (relative vs fixed) and the symmetry plane have
+each been varied; none moves the result toward 0.279 by more than about 2%
+once the wall layer is held. What differs from the reference and has not
+been varied: the turbulence model (our SST-DDES with wall functions at y+ ≈
+50 against the dataset's SA-DDES), the resolution (0.45–0.9M cells against
+3.6–35M), and the reference's own grid trend (0.300 at 3.6M to 0.279 at
+35M: coarse meshes over-predict there, ours under-predict). The half-step
+check keeps failing by small margins in both directions with a 1 CTU window;
+it needs a longer window before it can judge the step.
+
+**2026-11-16, user decision: "SA-DDES model".** The case writer gains a
+transient turbulence-model choice (`les_model`: kOmegaSSTDDES, default, or
+SpalartAllmarasDDES, the dataset's model). The one-equation case writes
+`0/nuTilda` (free stream 10ν, the dataset's ratio; zero gradient on walls,
+the wall function acting on nut as before), adds its gradient and
+convection schemes and its solver entries; the two-equation files are
+byte-identical when the option is off (test). Checkpoints require nuTilda in
+place of k and omega when nuTilda is present; the per-step rule reads the
+nuTilda solve and does not apply a rule to a field the model does not solve
+(tests). The harness (`VERNON_FAST_LES_MODEL`) starts nuTilda from the
+steady nut (spliced as bytes: the steady fields are written in binary).
+Same grid as the SST 0.251 run: 450,224 cells, half model, 0.95 mm first
+layer (body y+ mean 52), wake Courant 1 (91 steps/CTU).
+
+| Run | Window (CTU) | Cd ± s.e. | Outcome |
+|---|---|---|---|
+| `sa-…-a` (fresh) | 2–8 | 0.290 ± 0.009 | window passed; half-step 0.021 against 0.020 allowed |
+| `sa-…-b` | 8–16 | 0.261 ± 0.004 | window passed; half-step 0.012 against 0.009 allowed |
+| `sa-…-c` | 16–25 | **0.264 ± 0.004** | **PASS** (half-step 0.0065 against 0.0100; nuTilda, U and p rules met on all 819 + 183 steps); −5.4%, interval overlaps the ±5% band |
+
+**What the model change does.** On the same grid and wall layer, SA-DDES
+settles at 0.261–0.264 against SST-DDES's 0.251 (half) and 0.246–0.252
+(full): about +5%, half of the 10–12% gap to 0.279 on this grid. (Not
+confirmed on the finer grid: see the 0.88M entry below.) The fresh hour reads
+high (0.290) for the same reason the SST full-body fresh hour read 0.295:
+the steady start's wake washes out over the first ~8 CTU. The remaining
+5% sits where the dataset's own grid trend says a coarse grid would not
+put it (their 3.6M-cell run reads 0.300, above the fine value); our
+0.45M-cell grid reads below. Untested still: resolution (0.45M against
+3.6–35M) and the wall treatment at y+ ≈ 1. A WSL start that raced an idle
+stop of the distribution (`WSL_E_USER_NOT_FOUND`) cost one attempt; the run
+queue now holds the distribution up with a sleeping process for its length.
+
+**2026-11-17, user decision: "Finer grid with SA".** SA-DDES on the 0.88M
+half grid (877,255 cells, dx0 0.0708; same 0.95 mm first layer, body y+
+mean 52; wake Courant 1 → 118 steps/CTU, 2.5–3.0 s/step, about 6 CTU per
+hour).
+
+| Run | Window (CTU) | Cd ± s.e. | Outcome |
+|---|---|---|---|
+| `sa-…dx0708-…-a` (fresh) | 2–8 | 0.290 ± 0.011 | budget; trend 3.6%/CTU (wash-out) |
+| `sa-…dx0708-…-b` | 8–16 | 0.266 ± 0.011 | budget; trend 3.1%/CTU |
+| `sa-…dx0708-…-c` | 16–22 | **0.244 ± 0.003** | **PASS** (half-step 0.2444 against 0.2442, difference 0.0001 against 0.0061 allowed; nuTilda, U and p rules met on every step); −12.5% |
+
+**Correction to the 0.45M finding.** On the finer grid the two models agree:
+SA 0.244 against SST 0.243–0.247 (`yp100-dx0708-…-c/d`). The +5% SA gave
+on the 0.45M grid was a coarse-grid effect, not a model effect: refining
+lowers SA by 7.5% (0.264 → 0.244) and SST by 2–3% (0.251 → 0.245). The
+turbulence model does not explain the gap to 0.279. Both of our grid
+trends fall with refinement, as the dataset's does (0.300 at 3.6M to 0.279
+at 35M), but from below the reference, so refining moves us away from it.
+Varied without closing the gap, with the half-step check agreeing: grid,
+time step, wall-layer sizing, symmetry plane, turbulence model. Not varied:
+the wall treatment (y+ ≈ 50 with wall functions here; the dataset's
+near-wall resolution is not in the material we hold), the domain and
+blockage against the dataset's, and resolution beyond 0.9M cells (outside
+the one-hour budget at 16 ranks).
+
+**2026-11-17, user decision: "Domain and blockage".** The dataset's
+mesh logs and case setup (`scratch/wp9-data/ahmedml/validation/*/run/log/
+checkMesh.log`, `.../casesetup/`) give its tunnel: x −4 to 6 m with the body
+at −1.044 to 0 (2.956 m ahead of the nose, 6.0 m behind the tail), y ±1 m,
+z 0 to 1.4 m: 2.8 m² section, **4.0% blockage**, against our 3.06 × 1.83 m
+(2.0%). Floor (stationary no-slip), top and sides (slip) are the same as
+ours. Harness option `VERNON_FAST_DOMAIN_BOX` (upstream, downstream, width,
+height in metres) replaces the tunnel node's box, since 4% blockage and a
+4.75 L wake lie outside that node's ranges (test). Same 0.45M SA setup as
+`sa-…dx0920` (443,339 cells):
+
+| Run | Window (CTU) | Cd ± s.e. | Outcome |
+|---|---|---|---|
+| `sa-box-…-a` (fresh) | 2–17 | 0.277 ± 0.016 | cap reached with the wash-out trend in the window |
+| `sa-box-…-b` | 17–23 | 0.252 ± 0.002 | window passed; half-step 0.267 (1 CTU window still trending) |
+| `sa-box-…-c` | 23–29 | **0.263 ± 0.002** | **PASS** (half-step difference 0.0009 against 0.0085 allowed); −5.8% |
+
+**The tunnel is not the gap.** In the dataset's tunnel the result is 0.263
+against 0.264 in ours, same grid and model; the windows of both chains
+swing by ±0.01 between hours. (On this grid SA reads high from a coarse-grid
+effect, see above; the comparison is like for like.)
+
+**The dataset's wall treatment is close to ours.** Its case setup uses
+Spalding wall functions on nut (as ours), 3 layers with the first at 1.2
+times the surface cell (relative sizes), and level-8 body cells from a
+0.5 m background: about 1.95 mm surface cells and a first layer near 2.3 mm,
+so y+ of order 100 at this Reynolds number. Ours: 0.95 mm first layer, body
+y+ mean 52, but 5.75 mm (0.45M) or 4.4 mm (0.88M) surface cells. So a y+ ≈ 1
+study would not reproduce the dataset; the clear remaining difference is
+surface and near-wake resolution (their 3.6M-cell grid reads 0.300, our
+0.9M reads 0.244–0.245, and both trends fall with refinement). The variant
+case setup is the 500-run default; the four validation grids' own settings
+are not in the files we hold beyond their cell counts and controlDict.
+
 What this adds: the honest fast-tier statement for this body is a trend,
 not a value: the wash-out needed is longer than the budget allows at 0.5M
 cells and 16 ranks. Any pass within the hour would need either a converged
 seed carried over between runs (a preserved checkpoint, as the road-car
 Stage 2 did) or a coarser, cheaper body.
+
+**2026-11-17, user decisions: "Finer body cells", then "Repair the corner
+cells".** Harness options `VERNON_FAST_BODY_LEVEL` (body surface level,
+default 4) and `VERNON_FAST_LAYERS` (default 5; now part of the seed
+identity, which held a fixed 5 before). Level 5 is 2.875 mm body cells
+against the dataset's ~1.95 mm. Same SA 0.45M setup otherwise, full step
+CTU/91 (2.87e-4 s):
+
+| Run | Cells | Outcome |
+|---|---|---|
+| `sa-body5-…-a` (5 layers) | 1.10M | floating-point exception (exit 136) in the first pressure solve |
+| `sa-body5-l3-…-a` (3 layers) | 913k | same, first step |
+| `sa-body5-tet-…-a` (3 layers, face-tet check) | 913k | same, first step |
+
+No row, no Cd. Diagnosis on copies of the cases:
+
+- At half the step the 5-layer case runs (about 4 s/step, so 12 minutes
+  per CTU and about 36 minutes for the half-step check alone: no hour can
+  pass); switched back to the full step it fails after 12 steps, so this is
+  a step-size limit, not a start-up transient. A different pressure solver
+  (PCG) and GAMG without scale correction also failed.
+- The starting field (the steady solution) already peaks at Courant 28 at
+  the full step (54 and 40 in the 5- and 3-layer cases after a few half
+  steps), against 13–17
+  in the level-4 runs that work. The hot cells are body-surface and layer
+  cells on the nose and lower side radii and the tail corner, which
+  snapping has squeezed to about 0.5 mm along the flow (volume ~2e-9 m³,
+  flow up to 61 m/s at the nose).
+- checkMesh with all geometry checks found 66 faces with low-quality or
+  inverted tet decompositions at those radii, because our quality
+  dictionary disabled the tet test (`minTetQuality -1e30`). New mesh option
+  `tet_quality_check` (off by default; existing dictionaries and manifests
+  are unchanged; recorded in the meshing recipe; test) writes OpenFOAM's
+  default 1e-15 and, via `VERNON_FAST_TET_CHECK=1`, the harness. It removed
+  every tet error, but the run still failed at the first step with Courant
+  28: the faces were not the cause.
+- Mesh variants, each built by hand from the level-5 dictionaries (~75 s)
+  and scored by a geometric Courant number (40 m/s along each axis, the
+  full step; a proxy that overstates thin layer cells): more snap smoothing
+  (patch 6, 150 solve, 10 relax iterations) 167 cells above 20; snap
+  tolerance 1.0 119; implicit feature snapping 151; minimum volume ratio
+  0.1 and determinant 0.02 1,324 (layers pulled back); no layers 69;
+  the unchanged level-5 dictionaries 110–134; the level-4 mesh that runs
+  5. None brings level 5 near level 4, and none of these changes the
+  squeeze: it comes from snapping 2.9 mm cells onto the radii.
+- The dataset does not run its finer surface at a step like ours. Its
+  controlDicts (free stream 1 m/s, CTU 1.044 s) use Δt 0.0004–0.0008 s,
+  i.e. 1/1,300 to 1/2,600 of a CTU, 14–29 times smaller than our CTU/91:
+  a surface-cell Courant number near 0.3 on 1.95 mm cells, against 4 (peak
+  28) for ours at level 5.
+
+**Result: a finer body surface does not fit the one-hour tier on this
+machine.** It needs a time step of about half or less, which no
+mesh-quality or snapping setting tried here removes, and at half the step
+the averaging and half-step check cannot complete in the hour. The fast
+tier's honest value for this body stays 0.244–0.264 against 0.279 (5–12%
+low), with resolution as the remaining difference. The face-tet option is
+kept as a mesh-quality control; it is not a fix for this.
+
+## 7. Long tier: the finer body surface at half the step (2026-11-18)
+
+**User decision: "go for longer run".** New harness switch
+`VERNON_LONG_TIER=1`: the same mesh, rules and gates with a budget of up to
+twelve hours (the fast tier stays bounded at one); every row now records
+`"tier": "fast"` or `"long"`. Chain: four-hour links, a fresh link then
+seeded links until one passes, at most three. Setup: the SA-DDES 0.45M half
+grid with level-5 body cells (2.875 mm), 3 layers and the face-tet check
+(913,005 cells; body y+ mean 51.5), at half the fast-tier step (wake
+Courant 0.5, CTU/182, Δt 1.434e-4 s). It runs: peak Courant 12.7 from the
+steady start, 2.5–2.7 s/step (about 7.8 minutes per CTU).
+
+| Run | CTU averaged | Cd | Outcome |
+|---|---|---|---|
+| `long-…-a` (fresh, 2 h 26 min) | 2–17 | 0.260 ± 0.015 | fail: 15-CTU cap, still drifting (2.1% per CTU against 0.5%) |
+| `long-…-b` (1 h 12 min) | 17–23 | 0.244 ± 0.003 | window passed; half-step 0.260, difference 0.016 against 0.0075 allowed: fail; −12.4% |
+| `long-…-c` (1 h 8 min) | 23–29 | 0.256 ± 0.005 | window passed; half-step 0.240, difference 0.016 against 0.014 allowed: fail; −8.4% |
+
+The chain stopped after its three links (4 h 46 min in all); no link
+passed, and none used its four hours because each seeded link's window
+passed at 6 CTU and then failed the half-step check.
+
+What it shows:
+
+- **The finer surface does not raise Cd.** Level 5 reads 0.244–0.256,
+  inside the level-4 range on the same grid and model (0.244–0.264). Body
+  surface resolution down to 2.9 mm is not the gap to 0.279.
+- **The half-step check fails because the windows swing.** Consecutive
+  6-CTU windows differ by 0.011, and each 1-CTU half-step window moved the
+  opposite way by 0.016. That is low-frequency wake motion longer than the
+  windows, not a time-step error; the half-step window is too short to
+  average it out. The gate stays as it is.
+- **The remaining candidates are the wake grid and window length.** Near-wake
+  cells are 11.5 mm. The dataset's coarse grid reads high (0.300 at 3.6M) and
+  ours reads low, and both fall with refinement, so a finer wake alone is not
+  shown to close the gap either.
+
+No gate was lowered and no run relabelled; the road-car v1 contract is
+unchanged and unmet.
+
+**2026-11-18, user decision: "Longer averaging windows".** Harness options
+`VERNON_LONG_AVG_CTU` (main window minimum, 6..=15 CTU) and
+`VERNON_LONG_HALF_CTU` (half-step window, 1..=6 CTU), long tier only and
+lengthen-only, so no gate is weaker than the fast tier's (test
+`averaging_windows_lengthen_only_on_the_long_tier`). Same level-5 setup,
+seeded from `long-…-c` (CTU 29), main window 12 CTU, half-step window 3 CTU:
+
+| Run | CTU averaged | Cd | Half-step (3 CTU) | Outcome |
+|---|---|---|---|---|
+| `long-…-avg12h3-…-a` (2 h 36 min) | 29–41 | 0.247 ± 0.005 | 0.229 ± 0.002 | window passed; difference 0.019 against 0.011 allowed: fail; −11.3% |
+| `long-…-avg12h3-…-b` (2 h 36 min) | 41–53 | 0.234 ± 0.002 | 0.325 ± 0.004 | window passed; difference 0.091 against 0.009 allowed: fail; −16.3% |
+
+What it shows:
+
+- **Longer windows do not settle the value.** The 12-CTU means fall from
+  0.247 to 0.234 over CTU 29–53; the main windows across all long-tier
+  links span 0.234–0.256.
+- **The slant flow switches state.** In link b, Cd per CTU sat at
+  0.225–0.244 for the whole main window with rear lift near zero
+  (Cl(r) −0.05 to 0.00). Within the first CTU after the step was halved it
+  jumped to 0.29–0.33, with rear lift 0.16 then 0.12, and held for the
+  3 CTU. A rise in drag together with rear lift is the signature of the
+  slant flow changing between a separated and a reattached state, which
+  the 25° slant is known for. The jump follows the restart at the new
+  step, so the step change probably kicked the flow; the new state then
+  sustained itself. This is not a time-step error the gate can be argued
+  past: the two states are both solutions on this grid.
+- **What it means for the reference.** Our long windows sit in the
+  low-drag state (0.23–0.26); the other state reads 0.29–0.33, on both sides
+  of 0.279. A mean that represents the reference needs averaging over
+  both states for long enough to sample the switching (the reference
+  averaged 40 CTU), or a grid that settles one state. Neither fits a few
+  hours on this machine with the evidence in hand.
+
+No gate was lowered and no run relabelled; the road-car v1 contract is
+unchanged and unmet.
+
+**2026-11-18, user decision: "Run a 40-CTU average".** Harness option
+`VERNON_LONG_MAX_AVG_CTU` (the cap at which an unpassed window fails;
+15..=60 CTU, long tier only, default 15; every rule still applies to the
+whole window; test extended). Same level-5 setup, seeded from
+`long-…-avg12h3-…-b` (CTU 53), main window 40 CTU (cap 45), half-step
+window 6 CTU, budget 12 h:
+
+| Run | CTU averaged | Cd | Half-step (6 CTU) | Outcome |
+|---|---|---|---|---|
+| `long-…-avg40-…-a` (6 h 56 min) | 53–93 | **0.255 ± 0.012** (95%: ±0.023) | 0.246 ± 0.005 | **gate PASS** (stationarity, per-step rules on every step, half-step difference 0.009 against 0.025 allowed); −8.6%, outside the ±5% band; interval 0.232–0.278 overlaps it |
+
+This is the first long-tier row that passes its gate, and it is not a
+validation against 0.279: the mean is 8.6% low and only the wide
+interval reaches the band. ESS is 5, because the window holds two
+states. Cd per 2 CTU:
+
+- **CTU 0–10 of the window: 0.27–0.32**, with rear lift up to 0.14 at the
+  start. The restart from the checkpoint put the flow back into the
+  high-drag state seen in the previous half-step segment. The link before
+  restarted from its own checkpoint without this, so the restart does not
+  always trigger it.
+- **CTU 10–40: 0.23–0.26**, rear lift near zero, the low-drag state of
+  every earlier long window. The half-step segment stayed there
+  (0.230–0.259).
+
+So the 40-CTU mean is a mix: 10 CTU of the high-drag state and 30 of the
+low-drag one. A window that started after the high state decayed would
+read about 0.24 (−14%); one with more time in the high state would read
+higher. The value depends on the share of time in each state, which this
+setup cannot fix from one 40-CTU sample. The reference also averaged 40
+CTU (t 40–80); whether its flow switched is not in the files we hold.
+
+**Status.** The long tier now has a gate-passing row for this body,
+0.255 ± 0.023 against 0.279, outside the ±5% band. No gate was lowered
+and no run relabelled; the band is reported, as it always was; the
+road-car v1 contract is unchanged and unmet.
+
+**2026-11-19, user decision: "Accept, record as is".** The long-tier result
+for the 25° slant body is accepted as recorded: **Cd 0.255 ± 0.023 (95%)**
+from `long-…-avg40-…-a` (level-5 body, 913k cells, SA-DDES, CTU/182,
+40-CTU window, gate passed), against the reference 0.279: −8.6%, outside
+the ±5% band, interval overlapping it, with the window mixing both slant
+states. This closes the fast/long-tier validation work on this body. It
+is accepted as a gate-passing result with its stated error, not as a
+pass inside the band, and it is not a road-car v1 result: that contract
+(`wp9-replication-baseline-v1.json`) stays unchanged and unmet.

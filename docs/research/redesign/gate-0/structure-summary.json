@@ -1,0 +1,310 @@
+[
+  {
+    "path": ".gitattributes",
+    "tracked_files": 1
+  },
+  {
+    "path": ".github/workflows",
+    "tracked_files": 1
+  },
+  {
+    "path": ".gitignore",
+    "tracked_files": 1
+  },
+  {
+    "path": "AGENTS.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "app",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/gate.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/hints.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/hotkeys.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/listener.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/main.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/registry.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/scene_ops.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/state.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/study.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/theme.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/timeline.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/typein.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/ui",
+    "tracked_files": 11
+  },
+  {
+    "path": "app/src/unsaved.rs",
+    "tracked_files": 1
+  },
+  {
+    "path": "app/src/viewport",
+    "tracked_files": 7
+  },
+  {
+    "path": "bench",
+    "tracked_files": 6
+  },
+  {
+    "path": "Cargo.lock",
+    "tracked_files": 1
+  },
+  {
+    "path": "Cargo.toml",
+    "tracked_files": 1
+  },
+  {
+    "path": "CHANGELOG.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "CLAUDE.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "CLEAN_ROOM.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "crates/vernon-agent",
+    "tracked_files": 22
+  },
+  {
+    "path": "crates/vernon-agent-tools",
+    "tracked_files": 6
+  },
+  {
+    "path": "crates/vernon-bench",
+    "tracked_files": 11
+  },
+  {
+    "path": "crates/vernon-cli",
+    "tracked_files": 13
+  },
+  {
+    "path": "crates/vernon-core",
+    "tracked_files": 13
+  },
+  {
+    "path": "crates/vernon-graph",
+    "tracked_files": 8
+  },
+  {
+    "path": "crates/vernon-io",
+    "tracked_files": 15
+  },
+  {
+    "path": "crates/vernon-nodes-ai",
+    "tracked_files": 8
+  },
+  {
+    "path": "crates/vernon-nodes-capture",
+    "tracked_files": 18
+  },
+  {
+    "path": "crates/vernon-nodes-cfd",
+    "tracked_files": 26
+  },
+  {
+    "path": "crates/vernon-nodes-clean",
+    "tracked_files": 24
+  },
+  {
+    "path": "crates/vernon-nodes-fea",
+    "tracked_files": 26
+  },
+  {
+    "path": "crates/vernon-nodes-geo",
+    "tracked_files": 12
+  },
+  {
+    "path": "crates/vernon-nodes-perf",
+    "tracked_files": 17
+  },
+  {
+    "path": "crates/vernon-nodes-print",
+    "tracked_files": 32
+  },
+  {
+    "path": "crates/vernon-nodes-solar",
+    "tracked_files": 17
+  },
+  {
+    "path": "crates/vernon-nodes-surface",
+    "tracked_files": 29
+  },
+  {
+    "path": "crates/vernon-render",
+    "tracked_files": 9
+  },
+  {
+    "path": "deny.toml",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/AGENT_GUIDE.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/CFD-RUNBOOK.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/CONTINUATION.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/guide",
+    "tracked_files": 4
+  },
+  {
+    "path": "docs/HANDOFF.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/launch",
+    "tracked_files": 6
+  },
+  {
+    "path": "docs/NODES.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/README.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/release",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/research",
+    "tracked_files": 12
+  },
+  {
+    "path": "docs/ROADMAP.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/SETUP.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "docs/specs",
+    "tracked_files": 20
+  },
+  {
+    "path": "docs/superpowers",
+    "tracked_files": 15
+  },
+  {
+    "path": "docs/VALIDATION.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "examples",
+    "tracked_files": 2
+  },
+  {
+    "path": "LICENSE",
+    "tracked_files": 1
+  },
+  {
+    "path": "NOTICE",
+    "tracked_files": 1
+  },
+  {
+    "path": "packaging/agent",
+    "tracked_files": 1
+  },
+  {
+    "path": "packaging/installer",
+    "tracked_files": 6
+  },
+  {
+    "path": "packaging/README.txt",
+    "tracked_files": 1
+  },
+  {
+    "path": "packaging/tools",
+    "tracked_files": 1
+  },
+  {
+    "path": "README.md",
+    "tracked_files": 1
+  },
+  {
+    "path": "scripts/ai",
+    "tracked_files": 2
+  },
+  {
+    "path": "scripts/cfd",
+    "tracked_files": 19
+  },
+  {
+    "path": "scripts/dev-env.ps1",
+    "tracked_files": 1
+  },
+  {
+    "path": "scripts/golden",
+    "tracked_files": 1
+  },
+  {
+    "path": "scripts/release",
+    "tracked_files": 4
+  },
+  {
+    "path": "scripts/setup",
+    "tracked_files": 6
+  },
+  {
+    "path": "scripts/verification",
+    "tracked_files": 7
+  },
+  {
+    "path": "tests/golden",
+    "tracked_files": 15
+  },
+  {
+    "path": "THIRD_PARTY_LICENSES.md",
+    "tracked_files": 1
+  }
+]

@@ -73,6 +73,17 @@ pub enum Action {
     Paste,
     FindInExplorer,
     ToggleGeometry,
+    /// Ctrl+K: search every command, menu entry and node type.
+    CommandPalette,
+    /// Ctrl+J: show / hide the right panel (Inspector and AI).
+    ToggleRightPanel,
+    /// Tab: hide the rail and side panels so the viewport fills the window.
+    ExpandWorkspace,
+    ShadeShaded, // redesign-wire: C
+    ShadeWire, // redesign-wire: C
+    ShadeColor, // redesign-wire: C
+    ShadeDiagnostic, // redesign-wire: C
+    FrameSelection, // redesign-wire: C
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -147,7 +158,8 @@ pub const BINDINGS: &[(Chord, Action, &str)] = &[
     (k(Key::G), Action::ToggleGrid, "Home grid"),
     (k(Key::T), Action::ViewTop, "Top view"),
     (k(Key::B), Action::ViewBottom, "Bottom view"),
-    (k(Key::F), Action::ViewFront, "Front view"),
+    (k(Key::F), Action::FrameSelection, "Frame selection"), // redesign-wire: C
+    (alt(Key::F), Action::ViewFront, "Front view"), // redesign-wire: C
     (k(Key::L), Action::ViewLeft, "Left view"),
     (k(Key::P), Action::ViewPerspective, "Perspective view"),
     (k(Key::U), Action::ViewUser, "Orthographic user view"),
@@ -192,6 +204,13 @@ pub const BINDINGS: &[(Chord, Action, &str)] = &[
     (ctrl(Key::V), Action::Paste, "Paste nodes"),
     (k(Key::X), Action::FindInExplorer, "Find an object by name"),
     (shift(Key::G), Action::ToggleGeometry, "Hide / show geometry objects"),
+    (ctrl(Key::K), Action::CommandPalette, "Command palette"),
+    (ctrl(Key::J), Action::ToggleRightPanel, "Show / hide the right panel"),
+    (k(Key::Tab), Action::ExpandWorkspace, "Expand the workspace (hide side panels)"),
+    (k(Key::Num1), Action::ShadeShaded, "Display: shaded"), // redesign-wire: C
+    (k(Key::Num2), Action::ShadeWire, "Display: wireframe"), // redesign-wire: C
+    (k(Key::Num3), Action::ShadeColor, "Display: colour by attribute"), // redesign-wire: C
+    (k(Key::Num4), Action::ShadeDiagnostic, "Display: deviation"), // redesign-wire: C
 ];
 
 /// The names `keymap.json` uses for actions.
@@ -251,6 +270,14 @@ pub const ACTION_NAMES: &[(&str, Action)] = &[
     ("paste", Action::Paste),
     ("find_in_explorer", Action::FindInExplorer),
     ("toggle_geometry", Action::ToggleGeometry),
+    ("command_palette", Action::CommandPalette),
+    ("toggle_right_panel", Action::ToggleRightPanel),
+    ("expand_workspace", Action::ExpandWorkspace),
+    ("shade_shaded", Action::ShadeShaded), // redesign-wire: C
+    ("shade_wire", Action::ShadeWire), // redesign-wire: C
+    ("shade_color", Action::ShadeColor), // redesign-wire: C
+    ("shade_diagnostic", Action::ShadeDiagnostic), // redesign-wire: C
+    ("frame_selection", Action::FrameSelection), // redesign-wire: C
 ];
 
 /// Spec 2.12 chords with no action yet, each with what it would drive. They
@@ -571,6 +598,25 @@ mod tests {
         assert_eq!(lookup(ctrl(Key::V)), Some(Action::Paste));
         assert_eq!(lookup(k(Key::X)), Some(Action::FindInExplorer));
         assert_eq!(lookup(shift(Key::G)), Some(Action::ToggleGeometry));
+    }
+
+    #[test]
+    fn workspace_shortcuts_are_bound_without_conflicts() {
+        assert_eq!(lookup(ctrl(Key::K)), Some(Action::CommandPalette));
+        assert_eq!(lookup(ctrl(Key::J)), Some(Action::ToggleRightPanel));
+        assert_eq!(lookup(k(Key::Tab)), Some(Action::ExpandWorkspace));
+        // The agent keeps its own chord; Ctrl+J is a different one.
+        assert_eq!(shortcut_for(Action::AgentChat), "Shift+Ctrl+J");
+        for c in [ctrl(Key::K), ctrl(Key::J), k(Key::Tab)] {
+            assert_eq!(reserved(c), None, "{}", chord_text(c));
+            assert_eq!(BINDINGS.iter().filter(|(b, _, _)| *b == c).count(), 1, "{}", chord_text(c));
+        }
+        // They go through the same rebinding and conflict check as the rest.
+        let m = Keymap::from_json(r#"{"command_palette": "Ctrl+P", "expand_workspace": null, "toggle_right_panel": "Ctrl+Z"}"#);
+        assert_eq!(m.lookup(ctrl(Key::P)), Some(Action::CommandPalette));
+        assert_eq!(m.lookup(k(Key::Tab)), None);
+        assert_eq!(m.shortcut_for(Action::ToggleRightPanel), "Ctrl+J", "Ctrl+Z is taken: it stays on its default");
+        assert!(m.warnings.iter().any(|w| w.contains("Ctrl+Z is already bound")), "{:?}", m.warnings);
     }
 
     #[test]

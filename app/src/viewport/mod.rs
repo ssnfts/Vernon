@@ -29,15 +29,6 @@ pub enum Shading {
     Wireframe,
 }
 
-impl Shading {
-    pub fn label(self) -> &'static str {
-        match self {
-            Shading::Shaded => "Shaded",
-            Shading::Wireframe => "Wireframe",
-        }
-    }
-}
-
 /// Per-tile view settings handed to the backend.
 #[derive(Debug, Clone)]
 pub struct ViewParams {

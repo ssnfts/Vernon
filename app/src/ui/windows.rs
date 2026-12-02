@@ -23,6 +23,9 @@ pub enum FileMode {
     Open,
     SaveAs,
     Import,
+    /// Retired at integration: File > Export now opens the checked export
+    /// dialog (`ui::export`). Kept so the classic file-dialog code still builds.
+    #[allow(dead_code)]
     Export,
     /// Fill a path parameter of a node.
     Param { node: NodeId, param: String },

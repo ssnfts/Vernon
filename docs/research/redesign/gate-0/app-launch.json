@@ -1,0 +1,25 @@
+{
+  "launcher_pid": 10032,
+  "started_utc": "2026-11-30T10:12:17.900407Z",
+  "command": "cargo run -p vernon -- --demo",
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7",
+  "source_fingerprint": "9999c98f3bf8fc5fd62dbc7faa9e45f7cf9e34d8f6519d353248c0f9d5ecc8d3",
+  "execution": "host, serialized after full verification and 12 kernel samples",
+  "cargo_incremental": "0",
+  "status": "window observed with rendered demo",
+  "earlier_attempts": [
+    "sandbox launch did not survive",
+    "host default-incremental build probe stopped by audit PID/start-time identity before checks completed"
+  ],
+  "observed_utc": "2026-11-30T10:13:34.512249Z",
+  "observation": {
+    "window_title": "Untitled * - Vernon",
+    "renderer": "GPU (Vulkan, 4x MSAA): NVIDIA GeForce RTX 4090 Laptop GPU",
+    "visible": "quad views with panel geometry; explorer; command panel; stage ribbon; status and timeline; Pipeline PASS",
+    "screenshot": "baseline-workspace.jpg",
+    "accessibility": "baseline-accessibility.txt",
+    "limits": "One default-size baseline observation. Not frame-time, keyboard-only, screen-reader, DPI or visual-regression acceptance. Timeline 30 fps label is not measured viewport FPS.",
+    "capture_width": 1602,
+    "capture_height": 991
+  }
+}

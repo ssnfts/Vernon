@@ -8,14 +8,14 @@ type Rule = (&'static [&'static str], &'static str);
 /// `state.rs` cooks real failures and fails when a reworded error loses its
 /// hint. Indices are used by that test.
 pub const RULES: &[Rule] = &[
-    (&["no file path set"], "Set the File in the Modify tab, or use File > Import Mesh."),
+    (&["no file path set"], "Set the File in the Inspector (legacy: Modify tab), or use File > Import Mesh."),
     (
         &["unsupported file extension"],
         "Use OBJ, STL, PLY, 3MF, XYZ/PTS, E57 or LAS, or export your file to one of these first.",
     ),
     (
         &["os error 2", "os error 3", "cannot find the file", "cannot find the path", "no such file"],
-        "The file is not at that path. Check the spelling, or pick it again in the Modify tab.",
+        "The file is not at that path. Check the spelling, or pick it again in the Inspector (legacy: Modify tab).",
     ),
     (
         &["os error 5", "permission denied", "access is denied"],
@@ -31,7 +31,7 @@ pub const RULES: &[Rule] = &[
     ),
     (
         &["executable", "program not found", "not found on path"],
-        "Install the program and set its path in Utilities > External Tools. Without it Vernon only writes the input files.",
+        "Install the program, set its path in Settings and run local discovery. Without it Vernon only writes the input files.",
     ),
     (
         &["cannot read", "invalid", "malformed", "unexpected end", "parse"],
@@ -42,7 +42,9 @@ pub const RULES: &[Rule] = &[
 /// Index into `RULES` of the first rule matching this error text.
 pub fn rule_for(error: &str) -> Option<usize> {
     let e = error.to_ascii_lowercase();
-    RULES.iter().position(|(keys, _)| keys.iter().any(|k| e.contains(k)))
+    RULES
+        .iter()
+        .position(|(keys, _)| keys.iter().any(|k| e.contains(k)))
 }
 
 /// What to try for a node error, matched on the text of the message.
@@ -54,7 +56,10 @@ pub fn next_step(error: &str) -> Option<&'static str> {
 /// looks like a unit mix-up. Sizes are in millimetres.
 pub fn import_size_note(name: &str, size_mm: [f64; 3]) -> (String, bool) {
     let longest = size_mm.iter().cloned().fold(0.0_f64, f64::max);
-    let dims = format!("{:.1} x {:.1} x {:.1} mm", size_mm[0], size_mm[1], size_mm[2]);
+    let dims = format!(
+        "{:.1} x {:.1} x {:.1} mm",
+        size_mm[0], size_mm[1], size_mm[2]
+    );
     if longest <= 0.0 {
         return (
             format!("{name}: imported, but it has no extent ({dims}). The file may be empty or hold a single point."),
@@ -63,17 +68,17 @@ pub fn import_size_note(name: &str, size_mm: [f64; 3]) -> (String, bool) {
     }
     if longest < 20.0 {
         return (
-            format!("{name}: {dims}. That is tiny; if the file is in metres or inches, set File unit to m or in in the Modify tab."),
+            format!("{name}: {dims}. That is tiny; if the file is in metres or inches, set File unit to m or in in the Inspector (legacy: Modify tab)."),
             true,
         );
     }
     if longest > 50_000.0 {
         return (
-            format!("{name}: {dims}. That is huge; if the file is already in millimetres, set File unit to mm in the Modify tab."),
+            format!("{name}: {dims}. That is huge; if the file is already in millimetres, set File unit to mm in the Inspector (legacy: Modify tab)."),
             true,
         );
     }
-    (format!("{name}: imported, {dims}. Wrong size? Change File unit in the Modify tab."), false)
+    (format!("{name}: imported, {dims}. Wrong size? Change File unit in the Inspector (legacy: Modify tab)."), false)
 }
 
 #[cfg(test)]
@@ -82,10 +87,14 @@ mod tests {
 
     #[test]
     fn missing_file_and_bad_extension_get_a_next_step() {
-        assert!(next_step("cannot read 'a.obj': The system cannot find the file specified. (os error 2)")
+        assert!(next_step(
+            "cannot read 'a.obj': The system cannot find the file specified. (os error 2)"
+        )
+        .unwrap()
+        .contains("not at that path"));
+        assert!(next_step("unsupported file extension in 'a.xyzzy'")
             .unwrap()
-            .contains("not at that path"));
-        assert!(next_step("unsupported file extension in 'a.xyzzy'").unwrap().contains("OBJ"));
+            .contains("OBJ"));
         assert!(next_step("something unrelated").is_none());
     }
 

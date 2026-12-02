@@ -251,23 +251,32 @@ pub fn button(ui: &mut Ui, icon: Icon, on: bool, tip: &str) -> Response {
 pub fn button_sized(ui: &mut Ui, icon: Icon, on: bool, tip: &str, size: f32) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     let enabled = ui.is_enabled();
+    // Accessible name and latched state, not just a tooltip.
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, on, tip));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
+        let radius = theme::RADIUS_SM as f32;
+        // Selection, hover and focus stay independent of each other.
         let bg = if on {
-            theme::mix(theme::ACCENT, theme::SURFACE, 0.55)
+            theme::ACCENT_MUTED
         } else if resp.hovered() && enabled {
-            Color32::from_rgb(0x45, 0x45, 0x45)
+            theme::SURFACE_HOVER
         } else {
             Color32::TRANSPARENT
         };
-        painter.rect_filled(rect, 3.0, bg);
-        if resp.hovered() && enabled {
-            painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, theme::ACCENT), egui::StrokeKind::Inside);
+        painter.rect_filled(rect, radius, bg);
+        if resp.has_focus() {
+            painter.rect_stroke(
+                rect,
+                radius,
+                Stroke::new(theme::FOCUS_WIDTH, theme::FOCUS),
+                egui::StrokeKind::Outside,
+            );
         }
         let color = if !enabled {
             theme::DISABLED
         } else if on {
-            Color32::WHITE
+            theme::ACCENT
         } else {
             theme::TEXT
         };

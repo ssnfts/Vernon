@@ -1,0 +1,7 @@
+{
+  "tracked_files": 491,
+  "test_source_files": 213,
+  "test_attributes": 1883,
+  "ignore_attributes": 51,
+  "note": "Static Rust attribute inventory; executed results are authoritative. Scripts have separate self-test commands."
+}

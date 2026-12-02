@@ -733,6 +733,71 @@ struct FastTier {
     /// bodies without wheels or supports, which preparation would otherwise
     /// drop onto the ground.
     keep_clearance: bool,
+    /// Courant number to hold in the near-wake cells (free-stream speed over
+    /// the near-wake cell size); sets the fixed time step when given.
+    wake_co: Option<f64>,
+    /// Size the first prism layer from this y+ estimate (the mesher's
+    /// `first_layer_yplus` mode), so it stays the same height on every grid.
+    /// Unset keeps the mesher's default: the final layer at half the local cell.
+    yplus_target: Option<f64>,
+    /// Mesh and solve the whole body (no symmetry plane). Twice the cells.
+    full_body: bool,
+    /// The detached-eddy turbulence model: kOmegaSSTDDES (default) or
+    /// SpalartAllmarasDDES (the open slant-body dataset's model).
+    les_model: String,
+    /// An explicit tunnel in place of the blockage-sized one: upstream of the
+    /// nose, downstream of the tail, full width and height, in metres.
+    domain_box: Option<[f64; 4]>,
+    /// Refinement level of the body surface (a level-k cell is dx0 / 2^k);
+    /// 4 by default. The wake and underbody levels do not change with it.
+    body_level: i64,
+    /// Prism layers on the body (5 by default). With a fixed first layer
+    /// the stack's depth does not shrink with the surface cell, so a finer
+    /// surface needs fewer layers to keep the stack near the cell size.
+    n_layers: i64,
+    /// Face-tet test in the mesher's quality controls (VERNON_FAST_TET_CHECK=1);
+    /// off by default, which keeps earlier meshes and checkpoints valid.
+    tet_check: bool,
+    /// The long tier (VERNON_LONG_TIER=1, 2026-11-18): the same run, rules and
+    /// gates with a budget of up to twelve hours, for settings that cannot fit
+    /// the hour (a finer body surface at a smaller step). The row says which.
+    long_tier: bool,
+    /// Minimum averaging window of the main run in CTU (6 by default; the
+    /// long tier may lengthen it up to its cap with VERNON_LONG_AVG_CTU).
+    min_average_ctu: f64,
+    /// Averaging window of the half-step check in CTU (1 by default; the long
+    /// tier may lengthen it to 6 with VERNON_LONG_HALF_CTU).
+    half_average_ctu: f64,
+    /// Averaging after which a window that has not passed fails (15 by
+    /// default; the long tier may raise it to 60 with VERNON_LONG_MAX_AVG_CTU).
+    max_average_ctu: f64,
+}
+
+/// The averaging windows a run may use, in CTU: the main window's minimum,
+/// the half-step check's window and the cap at which an unpassed main window
+/// fails. All default to the fast tier's (6, 1 and 15). Only the long tier may
+/// change them, and only by lengthening: the minimum and half-step windows
+/// make the checks stricter; the cap lets a slow flow be averaged as long as
+/// the reference was (40 CTU) instead of failing at 15, with every rule still
+/// applied to the whole window (user decisions 2026-11-18, "Longer averaging
+/// windows" and "Run a 40-CTU average").
+fn averaging_windows(long_tier: bool, main: Option<f64>, half: Option<f64>, cap: Option<f64>) -> Result<(f64, f64, f64), String> {
+    if !long_tier && (main.is_some() || half.is_some() || cap.is_some()) {
+        return Err("VERNON_LONG_AVG_CTU, VERNON_LONG_HALF_CTU and VERNON_LONG_MAX_AVG_CTU need VERNON_LONG_TIER=1".into());
+    }
+    let main = main.unwrap_or(6.0);
+    let half = half.unwrap_or(1.0);
+    let cap = cap.unwrap_or(15.0);
+    if !(15.0..=60.0).contains(&cap) {
+        return Err(format!("the averaging cap must lie in 15..=60 CTU, got {cap}"));
+    }
+    if !(6.0..=cap).contains(&main) {
+        return Err(format!("the main averaging window must lie in 6..={cap} CTU (the fast tier's minimum to the cap), got {main}"));
+    }
+    if !(1.0..=6.0).contains(&half) {
+        return Err(format!("the half-step averaging window must lie in 1..=6 CTU, got {half}"));
+    }
+    Ok((main, half, cap))
 }
 
 impl FastTier {
@@ -740,6 +805,11 @@ impl FastTier {
         let get = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
         let need = |k: &str| get(k).unwrap_or_else(|| panic!("set {k}"));
         let num = |k: &str, d: f64| get(k).map(|v| v.trim().parse::<f64>().unwrap_or_else(|_| panic!("{k} must be a number"))).unwrap_or(d);
+        let long_tier = get("VERNON_LONG_TIER").as_deref() == Some("1");
+        let ctu_opt = |k: &str| get(k).map(|v| v.trim().parse::<f64>().unwrap_or_else(|_| panic!("{k} must be a number")));
+        let (min_average_ctu, half_average_ctu, max_average_ctu) =
+            averaging_windows(long_tier, ctu_opt("VERNON_LONG_AVG_CTU"), ctu_opt("VERNON_LONG_HALF_CTU"), ctu_opt("VERNON_LONG_MAX_AVG_CTU"))
+                .unwrap_or_else(|e| panic!("{e}"));
         let cfg = Self {
             geometry: get("VERNON_FAST_GEOMETRY").unwrap_or_else(|| "slant".into()),
             angle_deg: num("VERNON_FAST_ANGLE", 25.0),
@@ -759,12 +829,131 @@ impl FastTier {
             checkpoint_dir: get("VERNON_FAST_CHECKPOINT_DIR"),
             preserve_case: get("VERNON_FAST_PRESERVE_CASE"),
             keep_clearance: get("VERNON_FAST_KEEP_CLEARANCE").as_deref() == Some("1"),
+            wake_co: get("VERNON_FAST_WAKE_CO").map(|v| v.trim().parse().expect("VERNON_FAST_WAKE_CO must be a number")),
+            yplus_target: get("VERNON_FAST_YPLUS").map(|v| v.trim().parse().expect("VERNON_FAST_YPLUS must be a number")),
+            full_body: get("VERNON_FAST_FULL_BODY").as_deref() == Some("1"),
+            les_model: get("VERNON_FAST_LES_MODEL").unwrap_or_else(|| "kOmegaSSTDDES".into()),
+            domain_box: get("VERNON_FAST_DOMAIN_BOX").map(|v| {
+                let n: Vec<f64> = v.split(',').map(|x| x.trim().parse().expect("VERNON_FAST_DOMAIN_BOX is four numbers")).collect();
+                assert!(n.len() == 4 && n.iter().all(|x| x.is_finite() && *x > 0.0), "VERNON_FAST_DOMAIN_BOX is upstream,downstream,width,height in metres, all positive");
+                [n[0], n[1], n[2], n[3]]
+            }),
+            body_level: num("VERNON_FAST_BODY_LEVEL", 4.0) as i64,
+            n_layers: num("VERNON_FAST_LAYERS", 5.0) as i64,
+            tet_check: get("VERNON_FAST_TET_CHECK").as_deref() == Some("1"),
+            long_tier,
+            min_average_ctu,
+            half_average_ctu,
+            max_average_ctu,
         };
+        assert!((1..=15).contains(&cfg.n_layers), "VERNON_FAST_LAYERS must lie in 1..=15");
+        assert!((3..=7).contains(&cfg.body_level), "VERNON_FAST_BODY_LEVEL must lie in 3..=7 (the refinement plan's range)");
+        assert!(["kOmegaSSTDDES", "SpalartAllmarasDDES"].contains(&cfg.les_model.as_str()), "VERNON_FAST_LES_MODEL is kOmegaSSTDDES or SpalartAllmarasDDES");
         assert!(cfg.preserve_case.is_none() || (cfg.checkpoint_dir.is_some() && cfg.seed_dir.is_none()), "preserving needs VERNON_FAST_CHECKPOINT_DIR and no seed");
-        assert!(cfg.budget_min > 0.0 && cfg.budget_min <= 60.0, "the fast tier is bounded at one hour");
+        if cfg.long_tier {
+            assert!(cfg.budget_min > 0.0 && cfg.budget_min <= 720.0, "the long tier is bounded at twelve hours");
+        } else {
+            assert!(cfg.budget_min > 0.0 && cfg.budget_min <= 60.0, "the fast tier is bounded at one hour; VERNON_LONG_TIER=1 allows up to twelve");
+        }
+        assert!(cfg.wake_co.is_none() || cfg.delta_t_s.is_none(), "give a wake Courant target or a time step, not both");
+        assert!(cfg.wake_co.is_none_or(|c| c > 0.0 && c <= 4.0), "the wake Courant target must lie in (0, 4]");
+        assert!(cfg.yplus_target.is_none_or(|y| (1.0..=300.0).contains(&y)), "the y+ target must lie in 1..=300 (the mesher's range)");
         assert!((500..=2000).contains(&cfg.steady_iter), "the steady start runs 500..=2000 iterations");
         cfg
     }
+}
+
+/// The working-variable field: the eddy-viscosity file `nut` (same
+/// dimensions; its header and internal values, in whatever write format the
+/// steady run used) renamed, with the boundary conditions of `own`, the
+/// case writer's ASCII field. Keywords in a binary field file are ASCII.
+fn nu_tilda_from_nut(own: &[u8], nut: &[u8]) -> Vec<u8> {
+    let find = |hay: &[u8], needle: &[u8], from: usize| hay[from..].windows(needle.len()).position(|w| w == needle).map(|i| i + from);
+    let internal = find(nut, b"
+internalField", 0).expect("a field file has an internalField");
+    let object = find(&nut[..internal], b"object", 0).expect("a field file names its object");
+    let object_end = find(nut, b";", object).expect("the object entry ends");
+    let nut_boundary = find(nut, b"
+boundaryField", internal).expect("a field file has a boundaryField");
+    let own_boundary = find(own, b"
+boundaryField", 0).expect("a field file has a boundaryField");
+    let mut out = nut[..object].to_vec();
+    out.extend_from_slice(b"object      nuTilda");
+    out.extend_from_slice(&nut[object_end..nut_boundary]);
+    out.extend_from_slice(&own[own_boundary..]);
+    out
+}
+
+#[test]
+fn fast_tier_nu_tilda_starts_from_the_steady_eddy_viscosity() {
+    let own = b"FoamFile
+{
+    format      ascii;
+    object      nuTilda;
+}
+dimensions [0 2 -1 0 0 0 0];
+
+internalField uniform 0.00015;
+
+boundaryField
+{
+    inlet { type fixedValue; value uniform 0.00015; }
+}
+";
+    // A binary internal field, including bytes that are not UTF-8.
+    let mut nut = b"FoamFile
+{
+    format      binary;
+    object      nut;
+}
+dimensions [0 2 -1 0 0 0 0];
+
+internalField nonuniform List<scalar> 2(".to_vec();
+    nut.extend_from_slice(&[0xff, 0xfe, 0x00, 0x3b, 0x80, 0x01, 0x02, 0x03, 0x9f, 0xc0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]);
+    nut.extend_from_slice(b");
+
+boundaryField
+{
+    inlet { type calculated; value uniform 0; }
+}
+");
+    let got = nu_tilda_from_nut(own, &nut);
+    let text = String::from_utf8_lossy(&got);
+    assert!(text.contains("object      nuTilda;") && !text.contains("object      nut;") && text.contains("format      binary;"), "{text}");
+    assert!(got.windows(4).any(|w| w == [0xff, 0xfe, 0x00, 0x3b]) && text.contains("type fixedValue; value uniform 0.00015;"), "{text}");
+    assert!(!text.contains("calculated") && !text.contains("internalField uniform"), "{text}");
+}
+
+/// The tunnel `d` resized to an explicit box around the body of reference
+/// `r`: `[upstream of the nose, downstream of the tail, full width, height]`
+/// in metres, the floor where it was. Blockage and lengths follow the box.
+fn boxed_domain(d: &serde_json::Value, r: &serde_json::Value, b: [f64; 4]) -> serde_json::Value {
+    let mut d = crate::types::Domain::from_json(d).unwrap();
+    let (nose, tail) = (r["nose_x_m"].as_f64().unwrap(), r["tail_x_m"].as_f64().unwrap());
+    let [up, down, width, height] = b;
+    d.min_m = [nose - up, if d.half_model { 0.0 } else { -width / 2.0 }, d.min_m[2]];
+    d.max_m = [tail + down, width / 2.0, d.min_m[2] + height];
+    d.cross_section_m2 = width * height;
+    d.blockage_pct = 100.0 * r["a_front_m2"].as_f64().unwrap() / d.cross_section_m2;
+    d.up_l = up / d.ref_length_m;
+    d.down_l = down / d.ref_length_m;
+    d.to_json()
+}
+
+#[test]
+fn fast_tier_domain_box_matches_the_dataset_tunnel() {
+    let r = serde_json::json!({"nose_x_m": 0.0, "tail_x_m": 1.044, "a_front_m2": 0.112032, "length_m": 1.044});
+    let half = crate::types::Domain {
+        min_m: [-3.132, 0.0, 0.0], max_m: [6.264, 1.53, 1.83], half_model: true, yaw_deg: 0.0,
+        blockage_pct: 2.0, cross_section_m2: 5.6, ref_length_m: 1.044, up_l: 3.0, down_l: 5.0,
+    };
+    // The open slant-body dataset's tunnel: x -4..6 with the body at
+    // -1.044..0, y -1..1, z 0..1.4.
+    let d = crate::types::Domain::from_json(&boxed_domain(&half.to_json(), &r, [2.956, 6.0, 2.0, 1.4])).unwrap();
+    assert!((d.min_m[0] + 2.956).abs() < 1e-12 && (d.max_m[0] - 7.044).abs() < 1e-12);
+    assert_eq!((d.min_m[1], d.max_m[1], d.min_m[2], d.max_m[2]), (0.0, 1.0, 0.0, 1.4));
+    assert!((d.blockage_pct - 4.0011).abs() < 1e-3 && (d.cross_section_m2 - 2.8).abs() < 1e-12, "{d:?}");
+    assert!(d.half_model && (d.down_l - 6.0 / 1.044).abs() < 1e-12);
 }
 
 /// Replace one unindented `key   value;` entry of an OpenFOAM dictionary.
@@ -808,6 +997,31 @@ fn fast_step(length_m: f64, u_ms: f64, requested: Option<f64>) -> (f64, f64, f64
     (ctu, steps_per_ctu, ctu / steps_per_ctu)
 }
 
+/// Refinement level of the near-wake box in every fast-tier mesh.
+const NEAR_WAKE_LEVEL: i32 = 3;
+
+/// The fixed time step that holds `co` in cells of size `cell_m` at the
+/// free-stream speed: an integer number of steps per convective unit, rounded
+/// up so the Courant number never exceeds the target.
+fn courant_step(ctu: f64, cell_m: f64, u_ms: f64, co: f64) -> (f64, f64) {
+    let steps_per_ctu = (ctu * u_ms / (co * cell_m) - 1e-9).ceil().max(10.0);
+    (steps_per_ctu, ctu / steps_per_ctu)
+}
+
+#[test]
+fn fast_tier_courant_step_follows_the_wake_cell_size() {
+    let ctu = 1.044 / 40.0;
+    // 0.5M mesh: dx0 0.092, near-wake level 3: 11.5 mm cells; Co 1 needs 91 steps per CTU.
+    let (steps, dt) = courant_step(ctu, 0.092 / 8.0, 40.0, 1.0);
+    assert_eq!(steps, 91.0);
+    assert!(40.0 * dt / (0.092 / 8.0) <= 1.0 + 1e-12);
+    // 0.9M mesh: dx0 0.0708: 8.85 mm cells; 118 steps per CTU, and twice that for Co 0.5.
+    assert_eq!(courant_step(ctu, 0.0708 / 8.0, 40.0, 1.0).0, 118.0);
+    assert_eq!(courant_step(ctu, 0.0708 / 8.0, 40.0, 0.5).0, 236.0);
+    // An exact fit is not rounded up a step.
+    assert_eq!(courant_step(0.1, 0.004, 40.0, 1.0).0, 1000.0);
+}
+
 /// Move a body so its nose is at x = 0 and its centre line at y = 0,
 /// keeping its height above the ground (z) exactly as given.
 fn keeping_clearance(body: &Geometry) -> Geometry {
@@ -840,7 +1054,7 @@ fn latest_complete_time(case: &std::path::Path, ranks: usize) -> Option<(f64, St
     let complete = |name: &str| {
         (0..ranks).all(|r| {
             let dir = case.join(format!("processor{r}")).join(name);
-            crate::diagnostic::arms::CHECKPOINT_FIELDS.iter().chain(["uniform/time"].iter()).all(|f| std::fs::metadata(dir.join(f)).is_ok_and(|m| m.is_file() && m.len() > 0))
+            crate::diagnostic::arms::restart_fields(&dir).iter().chain(["uniform/time"].iter()).all(|f| std::fs::metadata(dir.join(f)).is_ok_and(|m| m.is_file() && m.len() > 0))
         })
     };
     numeric_time_dirs(&case.join("processor0"))
@@ -875,6 +1089,76 @@ fn fast_tier_checkpoint_skips_a_write_cut_short() {
     std::fs::remove_file(case.join("processor1/0.3/uniform/time")).unwrap();
     assert_eq!(latest_complete_time(&case, 2), Some((0.2, "0.2".to_string())));
     assert_eq!(latest_complete_time(&tmp("fast-complete-none"), 2), None);
+}
+
+/// The last y+ line the solver printed for each patch:
+/// `patch <name> y+ : min = a, max = b, average = c` -> {name: {min, max, mean}}.
+fn last_yplus_by_patch(log: &str) -> Value {
+    let mut out = serde_json::Map::new();
+    for line in log.lines() {
+        let Some(rest) = line.trim().strip_prefix("patch ") else { continue };
+        let Some((name, values)) = rest.split_once(" y+ :") else { continue };
+        let num = |key: &str| values.split(key).nth(1).and_then(|v| v.trim().split(|c: char| c == ',' || c.is_whitespace()).next()).and_then(|v| v.parse::<f64>().ok());
+        if let (Some(min), Some(max), Some(mean)) = (num("min ="), num("max ="), num("average =")) {
+            out.insert(name.trim().to_string(), serde_json::json!({"min": min, "max": max, "mean": mean}));
+        }
+    }
+    Value::Object(out)
+}
+
+#[test]
+fn fast_tier_reads_the_last_yplus_per_patch() {
+    let log = "yPlus yPlus1 write:
+    patch ground y+ : min = 7.3, max = 4770.9, average = 1069.1
+    patch body y+ : min = 1.77, max = 622.4, average = 71.8
+Time = 0.3
+    patch body y+ : min = 2.33, max = 622.36, average = 71.88
+";
+    let y = last_yplus_by_patch(log);
+    assert_eq!(y["body"]["mean"], 71.88);
+    assert_eq!(y["body"]["min"], 2.33);
+    assert_eq!(y["ground"]["max"], 4770.9);
+    assert_eq!(last_yplus_by_patch("no y+ here"), serde_json::json!({}));
+}
+
+/// The step log of a WSL start that timed out before anything ran (the
+/// message is written in UTF-16, so NUL bytes are dropped first).
+fn wsl_start_timed_out(log: &str) -> bool {
+    let text: String = log.chars().filter(|c| *c != ' ').collect();
+    text.contains("Wsl/Service/CreateInstance/ERROR_TIMEOUT") && !text.lines().any(|l| l.starts_with("Time = "))
+}
+
+#[test]
+fn fast_tier_retries_only_a_wsl_start_that_ran_nothing() {
+    let utf16ish: String = "Error code: Wsl/Service/CreateInstance/ERROR_TIMEOUT".chars().flat_map(|c| [c, ' ']).collect();
+    assert!(wsl_start_timed_out(&utf16ish));
+    assert!(!wsl_start_timed_out("Time = 0.1
+Error code: Wsl/Service/CreateInstance/ERROR_TIMEOUT"), "a solver that ran is not retried");
+    assert!(!wsl_start_timed_out("Floating point exception"));
+}
+
+/// The reference area the force coefficients use: half the frontal area on a
+/// half model (forces integrate one side only), all of it on a full body.
+fn fast_aref(a_front_m2: f64, full_body: bool) -> f64 {
+    if full_body { a_front_m2 } else { 0.5 * a_front_m2 }
+}
+
+#[test]
+fn fast_tier_full_body_meshes_both_sides_and_keeps_cd_comparable() {
+    assert_eq!(fast_aref(0.112032, false), 0.056016);
+    assert_eq!(fast_aref(0.112032, true), 0.112032);
+    // The tunnel spans both sides of the centre line for a full body.
+    let reg = registry();
+    let reference = Some(Data::json(crate::types::RefGeom::reference_car().to_json()));
+    let domain = |half: bool| {
+        let out = cook(&reg, "cfd.tunnel_domain", vec![reference.clone()], &[("half_model", ParamValue::Bool(half)), ("blockage_pct", ParamValue::Float(2.0))]);
+        out[0].as_json().unwrap().as_ref().clone()
+    };
+    let (half, full) = (domain(true), domain(false));
+    assert_eq!(half["half_model"], true);
+    assert_eq!(full["half_model"], false);
+    let ymin = |d: &Value| d["min_m"][1].as_f64().unwrap();
+    assert!(ymin(&half).abs() < 1e-12 && ymin(&full) < -0.1, "{half} / {full}");
 }
 
 /// A per-run work directory for files the harness writes itself.
@@ -915,7 +1199,7 @@ fn fast_tier_dictionary_edit_touches_only_the_top_level_entry() {
 /// budget. The row names its reference and the reference's method; it is never
 /// a result under the road-car contract (`wp9-replication-baseline-v1.json`).
 #[test]
-#[ignore = "needs WSL, OpenFOAM and up to an hour"]
+#[ignore = "needs WSL, OpenFOAM and up to an hour (twelve on the long tier)"]
 fn real_openfoam_fast_tier_run() {
     use std::time::{Duration, Instant};
     let started = Instant::now();
@@ -942,7 +1226,7 @@ fn real_openfoam_fast_tier_run() {
     // names; the October runs were not rotated.
     let prep = cook(&reg, "cfd.vehicle_prep", vec![Some(g(body.clone())), None, None], &[
         ("nose_direction", ParamValue::Str("-x".into())),
-        ("half_model", ParamValue::Bool(true)),
+        ("half_model", ParamValue::Bool(!cfg.full_body)),
         ("align_origin", ParamValue::Bool(true)),
     ]);
     print_report("vehicle", &prep[2]);
@@ -974,11 +1258,17 @@ fn real_openfoam_fast_tier_run() {
     let rho = 1.225;
     let air_value = serde_json::json!({"rho": rho, "nu": cfg.nu, "mu": rho * cfg.nu, "u_ms": cfg.u_ms, "q": 0.5 * rho * cfg.u_ms * cfg.u_ms});
     let air = Data::json(air_value.clone());
-    let domain = cook(&reg, "cfd.tunnel_domain", vec![reference.clone()], &[
+    let mut domain = cook(&reg, "cfd.tunnel_domain", vec![reference.clone()], &[
         ("blockage_pct", ParamValue::Float(2.0)),
         ("up_l", ParamValue::Float(3.0)),
         ("down_l", ParamValue::Float(5.0)),
+        ("half_model", ParamValue::Bool(!cfg.full_body)),
     ]);
+    if let Some(b) = cfg.domain_box {
+        let boxed = boxed_domain(domain[0].as_json().unwrap(), &reference_value, b);
+        println!("domain box: {}", boxed);
+        domain[0] = Data::json(boxed);
+    }
     let bc = cook(&reg, "cfd.ground_wheels", vec![j(&domain[0]), reference.clone(), j(&air)], &[
         ("ground_mode", ParamValue::Str("stationary".into())),
         ("wheel_mode", ParamValue::Str("static".into())),
@@ -986,10 +1276,10 @@ fn real_openfoam_fast_tier_run() {
     ]);
     let plan = cook(&reg, "cfd.refinement_plan", vec![reference.clone(), j(&domain[0]), None, j(&air)], &[
         ("dx0_m", ParamValue::Float(cfg.dx0_m)),
-        ("body_min", ParamValue::Int(4)),
-        ("body_max", ParamValue::Int(4)),
+        ("body_min", ParamValue::Int(cfg.body_level)),
+        ("body_max", ParamValue::Int(cfg.body_level)),
         ("underbody_level", ParamValue::Int(3)),
-        ("near_wake_level", ParamValue::Int(3)),
+        ("near_wake_level", ParamValue::Int(i64::from(NEAR_WAKE_LEVEL))),
         ("far_wake_level", ParamValue::Int(2)),
     ]);
     let bounded = |processes: i64, minutes: i64| {
@@ -1001,27 +1291,51 @@ fn real_openfoam_fast_tier_run() {
     // Identity of this run, as a checkpoint must match it: the body, every
     // mesh input, the solver recipe (filled in once the case is written) and
     // the flow state. `crate::fast_seed` compares these before any seed is used.
-    let (ctu, steps_per_ctu, dt) = fast_step(length, cfg.u_ms, cfg.delta_t_s);
+    // Time step: from a wake Courant target when given (the near-wake cells,
+    // free-stream speed), else an explicit step, else CTU/100 (the rule every
+    // earlier checkpoint was written with).
+    let wake_cell_m = cfg.dx0_m / 2f64.powi(NEAR_WAKE_LEVEL);
+    let (ctu, steps_per_ctu, dt, step_policy) = match cfg.wake_co {
+        Some(co) => {
+            let ctu = length / cfg.u_ms;
+            let (steps, dt) = courant_step(ctu, wake_cell_m, cfg.u_ms, co);
+            (ctu, steps, dt, format!("wake Courant {co} on {:.2} mm near-wake cells", 1000.0 * wake_cell_m))
+        }
+        None => {
+            let (ctu, steps, dt) = fast_step(length, cfg.u_ms, cfg.delta_t_s);
+            (ctu, steps, dt, if cfg.delta_t_s.is_some() { "explicit".to_string() } else { "CTU/100".to_string() })
+        }
+    };
+    println!("time step: {dt:.6e} s ({steps_per_ctu} per CTU, {step_policy}; free-stream Courant in the near wake {:.2})", cfg.u_ms * dt / wake_cell_m);
     let body_key = crate::fast_seed::body_key(&cfg.geometry).unwrap();
     let mut mesh_inputs = serde_json::json!({
         "body": body_key, "angle_deg": if is_slant { Some(cfg.angle_deg) } else { None },
         "plan": plan[0].as_json().unwrap().as_ref(), "domain": domain[0].as_json().unwrap().as_ref(),
-        "reference": reference_value, "flavour": "opencfd2606", "n_layers": 5, "np": cfg.np,
+        "reference": reference_value, "flavour": "opencfd2606", "n_layers": cfg.n_layers, "np": cfg.np,
     });
     // Only when set, so the identities of earlier checkpoints stay valid.
     if cfg.keep_clearance {
         mesh_inputs["keep_clearance"] = serde_json::json!(true);
     }
+    if cfg.tet_check {
+        mesh_inputs["tet_quality_check"] = serde_json::json!(true);
+    }
+    if let Some(yplus) = cfg.yplus_target {
+        mesh_inputs["layer_mode"] = serde_json::json!({"first_layer_yplus": yplus});
+    }
     let mesh_inputs_fnv1a64 = crate::fast_seed::mesh_inputs_fingerprint(&mesh_inputs);
-    let identity = |recipe: &str| crate::fast_seed::SeedIdentity {
+    let identity_at = |recipe: &str, step: f64| crate::fast_seed::SeedIdentity {
         body: body_key.clone(), angle_deg: if is_slant { Some(cfg.angle_deg) } else { None }, np: cfg.np,
         mesh_inputs_fnv1a64: mesh_inputs_fnv1a64.clone(), recipe_fnv1a64: recipe.to_string(),
-        u_ms: cfg.u_ms, nu: cfg.nu, rho, delta_t_s: dt, ctu_s: ctu,
+        u_ms: cfg.u_ms, nu: cfg.nu, rho, delta_t_s: step, ctu_s: ctu,
     };
+    let identity = |recipe: &str| identity_at(recipe, dt);
     // Fast-tier rule (user decision 2026-11-12): stationarity and per-step
     // convergence are gated; ESS and the standard error are reported with
     // the mean as its interval.
-    let p = crate::transient::TransientParams::fast_tier(ctu);
+    let mut p = crate::transient::TransientParams::fast_tier(ctu);
+    p.min_average_ctu = cfg.min_average_ctu;
+    p.max_average_ctu = cfg.max_average_ctu;
 
     // Checkpoint an already finished run (no solver runs): its latest written
     // time, with the identity this harness computes for the same settings.
@@ -1050,11 +1364,25 @@ fn real_openfoam_fast_tier_run() {
     // Start: a verified checkpoint of the same body and settings, or a mesh
     // and a short steady solution.
     let seed = cfg.seed_dir.as_deref().map(|d| crate::fast_seed::Seed::open(std::path::Path::new(d), cfg.np as usize).unwrap_or_else(|e| panic!("seed: {e}")));
+    // A seed written with another time step: the state is checked against the
+    // seed's own step (everything else must match), then restarted at this
+    // run's step after an adjustment of half a convective unit, as the
+    // half-step segment does. Statistics use only samples after it.
+    let seed_step = seed.as_ref().map(|s| s.record.identity.delta_t_s);
+    let step_change = seed_step.filter(|s| (s - dt).abs() > 1e-12 * dt);
     let cont = match &seed {
+        Some(s) if step_change.is_some() => {
+            p.washout_ctu = 0.5;
+            crate::transient::Continuation::fresh(s.record.time_s, &p)
+        }
         Some(s) => crate::transient::Continuation::resume(s.record.transient_start_s, s.record.time_s, &p),
         None => crate::transient::Continuation::fresh(0.0, &p),
     }
     .unwrap_or_else(|e| panic!("continuation: {e}"));
+    // Convective units on the solution's own clock (since its first switch off
+    // the steady start), whatever the continuation counts from.
+    let chain_start_s = seed.as_ref().map_or(0.0, |s| s.record.transient_start_s);
+    let chain_ctu = |t: f64| (t - chain_start_s) / ctu;
     let first_end = cont.first_end_s(&p);
     let washout_s = cont.window_start_s;
     let (mesh_case, mesh_row, start_row, steady_dir) = match &seed {
@@ -1072,11 +1400,17 @@ fn real_openfoam_fast_tier_run() {
             (Data::File(restored), s.record.mesh.clone(), start, None)
         }
         None => {
-            let dicts = cook(&reg, "cfd.mesh_setup", vec![j(&plan[0]), j(&domain[0]), Some(mesh_geometry)], &[
+            let mut layer_settings = vec![
                 ("flavour", ParamValue::Str("opencfd2606".into())),
-                ("n_layers", ParamValue::Int(5)),
+                ("n_layers", ParamValue::Int(cfg.n_layers)),
                 ("np", ParamValue::Int(cfg.np)),
-            ]);
+                ("tet_quality_check", ParamValue::Bool(cfg.tet_check)),
+            ];
+            if let Some(yplus) = cfg.yplus_target {
+                layer_settings.push(("layer_mode", ParamValue::Str("first_layer_yplus".into())));
+                layer_settings.push(("yplus_target", ParamValue::Float(yplus)));
+            }
+            let dicts = cook(&reg, "cfd.mesh_setup", vec![j(&plan[0]), j(&domain[0]), Some(mesh_geometry)], &layer_settings);
             print_report("mesh setup", &dicts[1]);
             let mesh_started = Instant::now();
             let built = cook(&reg, "cfd.mesh_build", vec![Some(dicts[0].clone())], &bounded(cfg.np, 12));
@@ -1086,10 +1420,15 @@ fn real_openfoam_fast_tier_run() {
             let quality = cook(&reg, "cfd.mesh_quality", vec![Some(built[0].clone())], &[]);
             print_report("mesh quality", &quality[0]);
             let q = quality[0].as_report().unwrap().as_ref().clone();
+            let setup = dicts[1].as_report().unwrap();
             let mesh = serde_json::json!({
                 "cells": q.metrics["cells"].value, "max_non_ortho_deg": q.metrics["max_non_ortho_deg"].value,
                 "max_skewness": q.metrics["max_skewness"].value, "layer_coverage_pct": q.metrics.get("layer_coverage_pct").map(|m| m.value),
                 "mesh_wall_s": mesh_wall_s,
+                "first_layer_mm": setup.metrics.get("first_layer_mm").map(|m| m.value),
+                "first_layer_yplus_estimate": setup.metrics.get("first_layer_yplus_estimate").map(|m| m.value),
+                "layer_total_over_cell": setup.metrics.get("layer_total_over_cell").map(|m| m.value),
+                "layer_mode": if cfg.yplus_target.is_some() { "first_layer_yplus" } else { "relative_final" },
             });
             // Steady start: a short SST run whose end state seeds the time-resolved run.
             let steady_window = (cfg.steady_iter / 3).max(100);
@@ -1124,9 +1463,12 @@ fn real_openfoam_fast_tier_run() {
 
     let ddes = cook(&reg, "cfd.case_setup", vec![Some(mesh_case), j(&air), j(&bc[0]), None, reference.clone(), j(&domain[0])], &[
         ("solver_mode", ParamValue::Str("transient_ddes".into())),
+        ("les_model", ParamValue::Str(cfg.les_model.clone())),
         ("end_time_s", ParamValue::Float(first_end)),
-        ("delta_t_s", ParamValue::Float(dt)),
-        ("max_delta_t_s", ParamValue::Float(dt)),
+        // Written at the seed's step when it differs, so the recipe can be
+        // checked against the seed; switched to this run's step after.
+        ("delta_t_s", ParamValue::Float(seed_step.unwrap_or(dt))),
+        ("max_delta_t_s", ParamValue::Float(seed_step.unwrap_or(dt))),
         ("time_step_mode", ParamValue::Str("fixed".into())),
         ("write_interval_s", ParamValue::Float(ctu)),
         ("average_from_s", ParamValue::Float(washout_s)),
@@ -1137,14 +1479,14 @@ fn real_openfoam_fast_tier_run() {
     ]);
     print_report("transient case", &ddes[1]);
     // The half-step check: 0.5 CTU of adjustment, then this much averaging.
-    let half_average_ctu = 1.0;
+    let half_average_ctu = cfg.half_average_ctu;
     let half_total_ctu = 0.5 + half_average_ctu;
     let case = ddes[0].as_file().unwrap().clone();
-    let recipe = crate::fast_seed::recipe_fingerprint(&case).unwrap();
+    let seed_recipe = crate::fast_seed::recipe_fingerprint(&case).unwrap();
     let mut seeded = Vec::new();
     match (&seed, &steady_dir) {
         (Some(s), _) => {
-            s.check(&identity(&recipe), &cfg.label).unwrap_or_else(|e| panic!("{e}"));
+            s.check(&identity_at(&seed_recipe, s.record.identity.delta_t_s), &cfg.label).unwrap_or_else(|e| panic!("{e}"));
             seeded = s.install(&case).unwrap_or_else(|e| panic!("install: {e}"));
             println!("installed {} restart files from {}", seeded.len(), s.record.label);
         }
@@ -1158,10 +1500,33 @@ fn real_openfoam_fast_tier_run() {
                 }
             }
             assert!(seeded.iter().any(|f| f == "U") && seeded.iter().any(|f| f == "p"), "the steady start must provide U and p");
+            // The one-equation model starts its working variable from the
+            // steady eddy viscosity (equal away from walls), keeping its own
+            // boundary conditions.
+            if cfg.les_model == "SpalartAllmarasDDES" {
+                let nut = std::fs::read(steady_dir.join("nut")).expect("the steady start must provide nut");
+                let target = case.join("0/nuTilda");
+                let own = std::fs::read(&target).unwrap();
+                std::fs::write(&target, nu_tilda_from_nut(&own, &nut)).unwrap();
+                seeded.push("nuTilda (from nut)".to_string());
+            }
             println!("seeded from the steady start: {seeded:?}");
         }
         (None, None) => unreachable!(),
     }
+    if let (Some(old), Some(s)) = (step_change, &seed) {
+        // The restart time records carry the old step and would override
+        // controlDict; without them the solver takes this run's step.
+        let text = std::fs::read_to_string(case.join("system/controlDict")).unwrap();
+        // The fixed-step dictionary has no maxDeltaT; deltaT is the only step.
+        std::fs::write(case.join("system/controlDict"), set_dict_entry(&text, "deltaT", &format!("{dt}"))).unwrap();
+        for r in 0..cfg.np {
+            let _ = std::fs::remove_file(case.join(format!("processor{r}")).join(&s.time_name).join("uniform/time"));
+        }
+        println!("time step changed at restart: {old:.6e} s -> {dt:.6e} s; {} CTU of adjustment before averaging", p.washout_ctu);
+    }
+    // This run's own recipe (with its step) is what its checkpoint carries.
+    let recipe = crate::fast_seed::recipe_fingerprint(&case).unwrap();
 
     let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
     let wsl = crate::extproc::WslOpts { distribution: var("VERNON_WSL_DISTRO"), user: var("VERNON_WSL_USER"), environment_file: var("VERNON_WSL_ENV_FILE") };
@@ -1169,7 +1534,17 @@ fn real_openfoam_fast_tier_run() {
     std::fs::create_dir_all(&control).unwrap();
     let run_steps = |steps: Vec<(String, Vec<String>)>, minutes: u64| {
         let opts = crate::extproc::RunOpts { runner: "wsl".into(), image: String::new(), bin_dir: String::new(), timeout_min: minutes.max(1) };
-        crate::extproc::run_chain_with_wsl(&opts, &wsl, &case, &control, &steps)
+        let res = crate::extproc::run_chain_with_wsl(&opts, &wsl, &case, &control, &steps);
+        // WSL can refuse a new start while the previous step's process is
+        // still exiting (run full-c of 2026-11-16 lost its half-step this
+        // way). Retry once when the first step started nothing.
+        let first_log = steps.first().map(|(name, _)| std::fs::read_to_string(case.join(format!("logs/{name}.log"))).unwrap_or_default()).unwrap_or_default();
+        if res.failed.is_some() && res.completed.is_empty() && wsl_start_timed_out(&first_log) {
+            println!("WSL did not start ({}); retrying once in 30 s", steps.first().map_or("", |(n, _)| n.as_str()));
+            std::thread::sleep(std::time::Duration::from_secs(30));
+            return crate::extproc::run_chain_with_wsl(&opts, &wsl, &case, &control, &steps);
+        }
+        res
     };
     let solver_step = |name: &str| (name.to_string(), vec!["mpirun".into(), "-np".into(), cfg.np.to_string(), "pimpleFoam".into(), "-parallel".into()]);
     let control_dict = case.join("system/controlDict");
@@ -1260,8 +1635,8 @@ fn real_openfoam_fast_tier_run() {
             chain.push(s.record.label.clone());
         }
         let record = crate::fast_seed::SeedRecord {
-            label: cfg.label.clone(), identity: identity(&recipe), transient_start_s: cont.switch_time_s, time_s: time,
-            ctu_reached: cont.cumulative_ctu(time, &p), seed_chain: chain,
+            label: cfg.label.clone(), identity: identity(&recipe), transient_start_s: chain_start_s, time_s: time,
+            ctu_reached: chain_ctu(time), seed_chain: chain,
             stop: if stop_reason.is_empty() { format!("{:?}", report.verdict) } else { stop_reason.clone() },
             mesh: mesh_row.clone(),
         };
@@ -1282,6 +1657,8 @@ fn real_openfoam_fast_tier_run() {
         }
     }
     let step_records = crate::transient::parse_pimple_log(&solver_log);
+    let wall_yplus = last_yplus_by_patch(&solver_log);
+    println!("wall y+ (last write): {wall_yplus}");
     let step_rule = crate::transient::StepRule::default();
     let step_report = crate::transient::step_convergence(&step_records, washout_s, &step_rule).ok();
     println!("per-step: {step_report:?}");
@@ -1322,7 +1699,7 @@ fn real_openfoam_fast_tier_run() {
                 println!("half step: mean {:.5} ± {:.5}, main {:.5} ± {:.5}, diff {diff:.5}, allowed {allowed:.5}, agree {ok}", hr.mean, hr.std_err, report.mean, report.std_err);
                 half_agreement = Some(serde_json::json!({"agrees": ok, "difference": diff, "allowed": allowed, "confidence": 0.95}));
             }
-            half = Some(serde_json::json!({"chain_failed": res.failed, "delta_t_s": dt / 2.0, "end_s": half_end, "assessment": hr, "per_step": half_steps}));
+            half = Some(serde_json::json!({"chain_failed": res.failed, "delta_t_s": dt / 2.0, "end_s": half_end, "average_ctu": half_average_ctu, "assessment": hr, "per_step": half_steps}));
         } else {
             stop_reason = format!("budget: the half-step segment needs {need:.0} s, {:.0} s left", remaining(started).as_secs_f64());
         }
@@ -1346,21 +1723,24 @@ fn real_openfoam_fast_tier_run() {
         "label": cfg.label, "tier": "fast", "contract": "wp9-fast-tier-v1 (draft; not the road-car contract)",
         "geometry": cfg.geometry, "angle_deg": if is_slant { Some(cfg.angle_deg) } else { None },
         "u_ms": cfg.u_ms, "nu": cfg.nu, "rho": rho, "reynolds_length": cfg.u_ms * length / cfg.nu,
-        "length_m": length, "a_front_m2": a_front, "aref_m2": 0.5 * a_front, "half_model": true,
+        "length_m": length, "a_front_m2": a_front, "aref_m2": fast_aref(a_front, cfg.full_body), "half_model": !cfg.full_body, "les_model": cfg.les_model, "domain_box_m": cfg.domain_box, "body_level": cfg.body_level, "n_layers": cfg.n_layers, "tet_quality_check": cfg.tet_check, "body_cell_m": cfg.dx0_m / f64::powi(2.0, cfg.body_level as i32),
         "dx0_m": cfg.dx0_m, "np": cfg.np,
     });
     let transient_row = serde_json::json!({
         "ctu_s": ctu, "delta_t_s": dt, "steps_per_ctu": steps_per_ctu, "seconds_per_step": seconds_per_step,
         "acceptance": p, "segments": segments, "assessment": report, "per_step": step_report, "step_rule": step_rule,
         "half_step": half, "half_step_agreement": half_agreement,
-        "continuation": cont, "averaged_from_ctu": cont.cumulative_ctu(report.window_start_s, &p),
-        "averaged_to_ctu": cont.cumulative_ctu(report.window_end_s, &p), "checkpoint": checkpoint,
+        "continuation": cont, "averaged_from_ctu": chain_ctu(report.window_start_s),
+        "averaged_to_ctu": chain_ctu(report.window_end_s),
+        "time_step": {"rule": step_policy, "delta_t_s": dt, "steps_per_ctu": steps_per_ctu, "near_wake_cell_m": wake_cell_m,
+            "near_wake_free_stream_courant": cfg.u_ms * dt / wake_cell_m, "changed_at_restart_from_s": step_change}, "checkpoint": checkpoint,
     });
     let verdict_row = serde_json::json!({
+        "tier": if cfg.long_tier { "long" } else { "fast" },
         "stop_reason": stop_reason, "gate_passed": gate_passed,
         "cd": report.mean, "cd_std_err": report.std_err, "cd_interval_95": 1.96 * report.std_err,
         "reference_cd": cfg.reference_cd, "reference_label": cfg.reference_label, "error_pct": error_pct, "band_pct": 5.0, "within_band": within_band,
-        "interval_overlaps_band": interval_overlaps_band, "deliverable": "mean with 95% interval; ESS and standard error reported, not gated (fast tier, 2026-11-12)",
+        "interval_overlaps_band": interval_overlaps_band, "wall_yplus_last_write": wall_yplus, "deliverable": "mean with 95% interval; ESS and standard error reported, not gated (fast tier, 2026-11-12)",
         "reconstructed": reconstructed, "wall_s": started.elapsed().as_secs_f64(), "budget_min": cfg.budget_min,
         "case": case.display().to_string(),
     });
@@ -2091,4 +2471,22 @@ fn window_percentiles_use_the_shared_nearest_rank_convention() {
     assert_eq!(s.p95, 10.0);
     assert_eq!(s.p05, 1.0);
     assert!((s.sd - vernon_core::stats::sample_std(&v)).abs() < 1e-15);
+}
+
+#[test]
+fn averaging_windows_lengthen_only_on_the_long_tier() {
+    assert_eq!(averaging_windows(false, None, None, None), Ok((6.0, 1.0, 15.0)), "fast-tier defaults");
+    assert_eq!(averaging_windows(true, None, None, None), Ok((6.0, 1.0, 15.0)), "long tier keeps the defaults unless asked");
+    assert_eq!(averaging_windows(true, Some(12.0), Some(3.0), None), Ok((12.0, 3.0, 15.0)));
+    assert_eq!(averaging_windows(true, Some(40.0), Some(6.0), Some(45.0)), Ok((40.0, 6.0, 45.0)), "a reference-length window");
+    assert!(averaging_windows(false, Some(12.0), None, None).is_err(), "the fast tier cannot change its windows");
+    assert!(averaging_windows(false, None, Some(3.0), None).is_err());
+    assert!(averaging_windows(false, None, None, Some(40.0)).is_err(), "nor its cap");
+    assert!(averaging_windows(true, Some(5.0), None, None).is_err(), "never shorter than the fast tier's minimum");
+    assert!(averaging_windows(true, None, Some(0.5), None).is_err(), "never a shorter half-step window");
+    assert!(averaging_windows(true, None, None, Some(10.0)).is_err(), "never an earlier cap");
+    assert!(averaging_windows(true, Some(16.0), None, None).is_err(), "not past the averaging cap");
+    assert!(averaging_windows(true, Some(40.0), None, Some(30.0)).is_err(), "not past a raised cap either");
+    assert!(averaging_windows(true, None, None, Some(61.0)).is_err());
+    assert!(averaging_windows(true, None, Some(7.0), None).is_err());
 }
