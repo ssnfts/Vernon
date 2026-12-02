@@ -46,6 +46,15 @@ impl GraphToolHost {
         host
     }
 
+    /// Host with every tool available, for a process the user launched
+    /// (`vernon-cli mcp`). Files stay inside `work_dir`.
+    pub fn trusted(reg: Registry, work_dir: impl Into<PathBuf>) -> Self {
+        let mut host = Self::new(reg, work_dir);
+        host.authorize(Authorization::trusted())
+            .expect("trusted authorization has no plan");
+        host
+    }
+
     /// Host over an existing graph (the app's current scene), keeping its cache.
     pub fn with_graph(reg: Registry, graph: Graph, work_dir: impl Into<PathBuf>) -> Self {
         let mut host = Self::new(reg, work_dir);
@@ -412,6 +421,9 @@ impl GraphToolHost {
     }
 
     fn check_effect_scope(&self, name: &str, args: &Value) -> Result<(), String> {
+        if self.policy.authorization.trusted {
+            return Ok(());
+        }
         let scope = &self.policy.authorization.scope;
         if matches!(
             name,

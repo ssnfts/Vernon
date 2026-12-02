@@ -324,8 +324,35 @@ pub struct Authorization {
     pub(crate) scope: Scope,
     plan: Option<ReviewedPlan>,
     bound_base: Option<ReviewedPlan>,
+    /// Set only by [`Authorization::trusted`].
+    pub(crate) trusted: bool,
 }
 impl Authorization {
+    /// Full tool access for a process the user launched themselves (the
+    /// command-line MCP server). Files stay confined to the host's work
+    /// folder; no reviewed plan, scope or effect audit applies. Never use
+    /// this for the in-app assistant.
+    pub fn trusted() -> Self {
+        let mut scope = Scope::graph_edits([]);
+        scope.tools = crate::schema::all().into_iter().map(|s| s.name).collect();
+        scope.max_calls = usize::MAX;
+        scope.max_new_nodes = usize::MAX;
+        scope.max_nodes = usize::MAX;
+        scope.max_argument_bytes = usize::MAX;
+        scope.max_result_bytes = usize::MAX;
+        scope.max_graph_bytes = 256 << 20;
+        scope.max_elapsed_ms = u64::MAX;
+        Self {
+            mode: AgentMode::BoundedAgent,
+            scope,
+            plan: None,
+            bound_base: None,
+            trusted: true,
+        }
+    }
+    pub fn is_trusted(&self) -> bool {
+        self.trusted
+    }
     pub fn conversation() -> Self {
         let mut scope = Scope::graph_edits([]);
         scope.tools = READ_TOOLS.iter().map(|s| s.to_string()).collect();
@@ -334,6 +361,7 @@ impl Authorization {
             scope,
             plan: None,
             bound_base: None,
+            trusted: false,
         }
     }
     pub fn bounded(scope: Scope) -> Self {
@@ -342,6 +370,7 @@ impl Authorization {
             scope,
             plan: None,
             bound_base: None,
+            trusted: false,
         }
     }
     pub fn bounded_review(plan: ReviewedPlan) -> Self {
@@ -350,6 +379,7 @@ impl Authorization {
             scope: plan.scope.clone(),
             plan: None,
             bound_base: Some(plan),
+            trusted: false,
         }
     }
     pub fn copilot(plan: ReviewedPlan) -> Self {
@@ -358,6 +388,7 @@ impl Authorization {
             scope: plan.scope.clone(),
             plan: Some(plan),
             bound_base: None,
+            trusted: false,
         }
     }
 }
@@ -415,6 +446,9 @@ impl PolicyState {
         graph: &Graph,
         reg: &Registry,
     ) -> Result<(), String> {
+        if self.authorization.trusted {
+            return Ok(());
+        }
         let scope = &self.authorization.scope;
         self.calls = self.calls.saturating_add(1);
         if self.calls > scope.max_calls
