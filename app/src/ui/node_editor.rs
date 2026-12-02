@@ -25,10 +25,10 @@ pub struct EditorState {
 
 fn kind_color(k: DataKind) -> Color32 {
     match k {
-        DataKind::Geometry => Color32::from_rgb(0x8F, 0xB8, 0xDE),
+        DataKind::Geometry => theme::PORT_GEOMETRY,
         DataKind::Report => theme::ACCENT,
-        DataKind::File => Color32::from_rgb(0x9C, 0xCC, 0x7A),
-        DataKind::Json => Color32::from_rgb(0xD9, 0x86, 0xA8),
+        DataKind::File => theme::PORT_FILE,
+        DataKind::Json => theme::PORT_JSON,
         DataKind::Any => theme::TEXT_DIM,
     }
 }
@@ -119,7 +119,7 @@ pub fn page(app: &mut VernonApp, ui: &mut egui::Ui) {
 fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
     let (rect, bg) = ui.allocate_exact_size(ui.available_size().max(vec2(200.0, 120.0)), Sense::click_and_drag());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 0.0, Color32::from_rgb(0x1F, 0x1F, 0x1F));
+    painter.rect_filled(rect, 0.0, theme::VIEWPORT_BG);
     // Dot grid.
     let step = 24.0;
     let off = vec2(app.editor.pan.x.rem_euclid(step), app.editor.pan.y.rem_euclid(step));
@@ -127,7 +127,7 @@ fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
     while y < rect.bottom() {
         let mut x = rect.left() + off.x;
         while x < rect.right() {
-            painter.circle_filled(pos2(x, y), 0.8, Color32::from_rgb(0x38, 0x38, 0x38));
+            painter.circle_filled(pos2(x, y), 0.8, theme::BORDER);
             x += step;
         }
         y += step;
@@ -242,11 +242,11 @@ fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
 
         // Body.
         let fill = if node.bypass {
-            Color32::from_rgb(0x3A, 0x36, 0x24)
+            theme::BYPASS_FILL
         } else if selected {
-            Color32::from_rgb(0x4A, 0x4A, 0x4A)
+            theme::SURFACE_ACTIVE
         } else {
-            Color32::from_rgb(0x33, 0x33, 0x33)
+            theme::SURFACE_RAISED
         };
         painter.rect_filled(b.rect, 4.0, fill);
         let header = Rect::from_min_size(b.rect.min, vec2(NODE_W, HEADER - 4.0));
@@ -280,7 +280,7 @@ fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
         } else if selected {
             Stroke::new(1.5_f32, Color32::WHITE)
         } else {
-            Stroke::new(1.0_f32, Color32::from_rgb(0x55, 0x55, 0x55))
+            Stroke::new(1.0_f32, theme::INPUT_BORDER)
         };
         painter.rect_stroke(b.rect, 4.0, border, StrokeKind::Inside);
         if error.is_some() {
@@ -296,7 +296,7 @@ fn canvas(app: &mut VernonApp, ui: &mut egui::Ui) {
             );
             let connected = node.inputs.get(i).is_some_and(|w| w.is_some());
             let hot = pr.hovered() || (pointer.is_some_and(|q| q.distance(*p) < 10.0) && app.editor.wire.is_some());
-            painter.circle_filled(*p, if hot { 6.0 } else { 4.5 }, if connected { kind_color(*k) } else { Color32::from_rgb(0x22, 0x22, 0x22) });
+            painter.circle_filled(*p, if hot { 6.0 } else { 4.5 }, if connected { kind_color(*k) } else { theme::SURFACE_DEEP });
             painter.circle_stroke(*p, 4.5, Stroke::new(1.0_f32, kind_color(*k)));
             painter.text(*p + vec2(8.0, 0.0), Align2::LEFT_CENTER, name, FontId::proportional(10.5), theme::TEXT_DIM);
             if pr.secondary_clicked() && connected {

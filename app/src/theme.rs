@@ -101,6 +101,18 @@ pub const FAIL_TEXT: Color32 = ERROR;
 // ---------------------------------------------------------------------------
 // Axes (viewport semantics, unchanged).
 
+/// Node-editor port colours by data kind (Report uses ACCENT).
+pub const PORT_GEOMETRY: Color32 = Color32::from_rgb(0x8F, 0xB8, 0xDE);
+pub const PORT_FILE: Color32 = Color32::from_rgb(0x9C, 0xCC, 0x7A);
+pub const PORT_JSON: Color32 = Color32::from_rgb(0xD9, 0x86, 0xA8);
+/// Fill of a bypassed node: warning hue sunk into the surface.
+pub const BYPASS_FILL: Color32 = Color32::from_rgb(0x3A, 0x36, 0x24);
+/// Construction grid. Neutral greys: the GPU ground-plane test finds grid
+/// pixels by equal channels.
+pub const GRID_MINOR: Color32 = Color32::from_gray(0x44);
+pub const GRID_MAJOR: Color32 = Color32::from_gray(0x52);
+pub const GRID_AXIS: Color32 = Color32::from_gray(0x22);
+
 pub const AXIS_X: Color32 = Color32::from_rgb(0xE0, 0x5A, 0x50);
 pub const AXIS_Y: Color32 = Color32::from_rgb(0x6C, 0xC0, 0x5A);
 pub const AXIS_Z: Color32 = Color32::from_rgb(0x5A, 0x8C, 0xE6);

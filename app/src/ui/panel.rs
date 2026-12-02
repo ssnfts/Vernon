@@ -217,8 +217,8 @@ fn modify_tab(app: &mut VernonApp, ui: &mut Ui) {
     // The stack, top entry first.
     let stack = app.st.graph.stack(primary);
     egui::Frame::new()
-        .fill(Color32::from_rgb(0x1E, 0x1E, 0x1E))
-        .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x44, 0x44, 0x44)))
+        .fill(theme::SURFACE_DEEP)
+        .stroke(Stroke::new(1.0_f32, theme::BORDER))
         .inner_margin(4)
         .show(ui, |ui| {
             ui.set_min_height(90.0);

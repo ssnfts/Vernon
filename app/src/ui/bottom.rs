@@ -2,7 +2,7 @@
 //! count, X/Y/Z cursor readout or transform type-in, grid size, playback and
 //! navigation buttons) and the F12 Transform Type-In dialog.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, pos2, vec2, Align2, FontId, Key, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::icons::{self, Icon};
 use super::VernonApp;
@@ -29,7 +29,7 @@ pub fn time_slider(app: &mut VernonApp, ctx: &egui::Context) {
                 let w = ui.available_width() - 28.0;
                 let (rect, resp) = ui.allocate_exact_size(vec2(w.max(50.0), 18.0), Sense::click_and_drag());
                 let p = ui.painter_at(rect);
-                p.rect_filled(rect, 2.0, Color32::from_rgb(0x1C, 0x1C, 0x1C));
+                p.rect_filled(rect, 2.0, theme::SURFACE_DEEP);
                 let thumb_w = 64.0;
                 let track = rect.shrink2(vec2(thumb_w * 0.5, 0.0));
                 if let Some(pos) = resp.interact_pointer_pos() {
@@ -41,7 +41,7 @@ pub fn time_slider(app: &mut VernonApp, ctx: &egui::Context) {
                 }
                 let x = frame_x(app, track, app.play.frame);
                 let thumb = Rect::from_center_size(pos2(x, rect.center().y), vec2(thumb_w, rect.height() - 2.0));
-                p.rect_filled(thumb, 2.0, Color32::from_rgb(0x55, 0x55, 0x55));
+                p.rect_filled(thumb, 2.0, theme::SURFACE_ACTIVE);
                 p.rect_stroke(thumb, 2.0, Stroke::new(1.0_f32, theme::TEXT_DIM), StrokeKind::Inside);
                 p.text(
                     thumb.center(),
@@ -68,7 +68,7 @@ pub fn time_slider(app: &mut VernonApp, ctx: &egui::Context) {
 pub fn track_bar(app: &mut VernonApp, ctx: &egui::Context) {
     egui::TopBottomPanel::bottom("track_bar")
         .exact_height(22.0)
-        .frame(egui::Frame::NONE.fill(Color32::from_rgb(0x2C, 0x2C, 0x2C)).inner_margin(egui::Margin::symmetric(6, 1)))
+        .frame(egui::Frame::NONE.fill(theme::SURFACE).inner_margin(egui::Margin::symmetric(6, 1)))
         .show(ctx, |ui| {
             let rect = ui.available_rect_before_wrap();
             let p = ui.painter_at(rect);

@@ -18,13 +18,14 @@ use crate::theme;
 use crate::viewport::OrbitMode;
 
 /// Logical-point budgets of the fixed bands.
-pub const RAIL_WIDTH: f32 = 56.0;
-pub const HEADER_HEIGHT: f32 = 48.0;
-pub const WORKFLOW_HEIGHT: f32 = 36.0;
-pub const STATUS_HEIGHT: f32 = 28.0;
-pub const RIGHT_DEFAULT: f32 = 340.0;
-pub const RIGHT_MIN: f32 = 280.0;
-pub const RIGHT_MAX: f32 = 480.0;
+/// Defined once in `theme`; these are the shell's names for them.
+pub const RAIL_WIDTH: f32 = theme::RAIL_WIDTH;
+pub const HEADER_HEIGHT: f32 = theme::HEADER_HEIGHT;
+pub const WORKFLOW_HEIGHT: f32 = theme::WORKFLOW_BAR_HEIGHT;
+pub const STATUS_HEIGHT: f32 = theme::STATUS_BAR_HEIGHT;
+pub const RIGHT_DEFAULT: f32 = theme::SIDE_PANEL_WIDTH;
+pub const RIGHT_MIN: f32 = theme::SIDE_PANEL_MIN;
+pub const RIGHT_MAX: f32 = theme::SIDE_PANEL_MAX;
 
 /// Which shell draws the window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

@@ -148,9 +148,9 @@ pub fn build(cam: &Camera, kind: ViewKind, size: DVec2, gs: &GridSettings) -> Gr
         gs.spacing
     };
     let (n, u, v) = plane_of(kind, cam.back());
-    let minor = Color32::from_rgb(0x44, 0x44, 0x44);
-    let major = Color32::from_rgb(0x52, 0x52, 0x52);
-    let axis = Color32::from_rgb(0x22, 0x22, 0x22);
+    let minor = crate::theme::GRID_MINOR;
+    let major = crate::theme::GRID_MAJOR;
+    let axis = crate::theme::GRID_AXIS;
     let mut segments = Vec::new();
     let (lo, hi);
     if cam.ortho && cam.back().dot(n).abs() > 0.999 {

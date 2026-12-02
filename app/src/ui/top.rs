@@ -1,6 +1,6 @@
 //! Menu bar, main toolbar and the stage ribbon.
 
-use eframe::egui::{self, Button, Color32, RichText, Stroke, Ui, ViewportCommand};
+use eframe::egui::{self, Button, RichText, Stroke, Ui, ViewportCommand};
 use vernon_graph::{DataKind, Stage};
 
 use super::icons::{self, Icon};
@@ -343,9 +343,9 @@ pub fn ribbon(app: &mut VernonApp, ctx: &egui::Context) {
     egui::TopBottomPanel::top("ribbon")
         .frame(
             egui::Frame::NONE
-                .fill(Color32::from_rgb(0x2C, 0x2C, 0x2C))
+                .fill(theme::SURFACE)
                 .inner_margin(egui::Margin::symmetric(6, 3))
-                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x1A, 0x1A, 0x1A))),
+                .stroke(Stroke::new(1.0_f32, theme::BORDER)),
         )
         .show(ctx, |ui| {
             ui.horizontal(|ui| {

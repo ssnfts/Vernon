@@ -1137,7 +1137,7 @@ fn tile_ui(app: &mut VernonApp, ui: &mut Ui, i: usize, rect: Rect, items: &[Draw
     let border = if active {
         Stroke::new(2.0_f32, theme::ACCENT)
     } else {
-        Stroke::new(1.0_f32, Color32::from_rgb(0x2A, 0x2A, 0x2A))
+        Stroke::new(1.0_f32, theme::BORDER)
     };
     painter.rect_stroke(rect, 0.0, border, StrokeKind::Inside);
 }
