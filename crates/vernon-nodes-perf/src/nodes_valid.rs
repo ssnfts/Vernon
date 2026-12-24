@@ -348,8 +348,8 @@ fn decode_pnm(b: &[u8]) -> Result<crate::tuft_detect::Gray, String> {
 }
 
 /// Find the tufts in `img` and place each on `surface`, taking the photo as an upright
-/// orthographic view of the surface's bounding box. Returns the tufts and how many have a weak fit.
-fn tufts_from_photo(img: &crate::tuft_detect::Gray, surface: &Geometry, axis: &str) -> (Vec<tuft::Tuft>, usize) {
+/// orthographic view of the surface's bounding box. Returns placed tufts, weak fits and missed rays.
+fn tufts_from_photo(img: &crate::tuft_detect::Gray, surface: &Geometry, axis: &str) -> (Vec<tuft::Tuft>, usize, usize) {
     let b = surface.bounds();
     let (lo, hi) = (b.min, b.max);
     // (image right axis, image up axis, depth axis)
@@ -359,31 +359,43 @@ fn tufts_from_photo(img: &crate::tuft_detect::Gray, surface: &Geometry, axis: &s
         _ => (0, 2, 1),
     };
     let found = crate::tuft_detect::detect(img, &crate::tuft_detect::DetectParams::default());
-    // depth of the nearest face centroid (in the view plane) gives the third coordinate
-    let centroids: Vec<DVec3> = surface
-        .prims
-        .iter()
-        .map(|pr| pr.vertices.iter().map(|&i| surface.points[i as usize]).sum::<DVec3>() / pr.vertices.len().max(1) as f64)
-        .collect();
+    // Image right crossed with image up points toward the camera (+x, -y or +z).
+    let toward_camera = if d == 1 { -1.0 } else { 1.0 };
+    let triangles = surface.triangulated();
     let mut low = 0;
-    let tufts = found
+    let tufts: Vec<_> = found
         .iter()
         .enumerate()
-        .map(|(i, t)| {
+        .filter_map(|(i, t)| {
             let mut pos = DVec3::ZERO;
             pos[u] = lo[u] + (t.x_px as f64 / img.w as f64) * (hi[u] - lo[u]);
             pos[v] = hi[v] - (t.y_px as f64 / img.h as f64) * (hi[v] - lo[v]);
-            pos[d] = centroids
+            // Orthographic ray hit: the projected barycentric weights give the
+            // exact surface depth, independent of triangle winding and face order.
+            let cross = |a: DVec3, b: DVec3| a[u] * b[v] - a[v] * b[u];
+            pos[d] = triangles
                 .iter()
-                .min_by(|a, c| ((a[u] - pos[u]).powi(2) + (a[v] - pos[v]).powi(2)).total_cmp(&((c[u] - pos[u]).powi(2) + (c[v] - pos[v]).powi(2))))
-                .map_or(lo[d], |c| c[d]);
+                .filter_map(|(_, tri)| {
+                    let [a, b, c] = tri.map(|j| surface.points[j as usize]);
+                    let (ab, ac, ap) = (b - a, c - a, pos - a);
+                    let area = cross(ab, ac);
+                    if area == 0.0 {
+                        return None;
+                    }
+                    let wb = cross(ap, ac) / area;
+                    let wc = cross(ab, ap) / area;
+                    (wb >= -1e-12 && wc >= -1e-12 && wb + wc <= 1.0 + 1e-12)
+                        .then_some(a[d] + wb * ab[d] + wc * ac[d])
+                })
+                .max_by(|a, b| (toward_camera * a).total_cmp(&(toward_camera * b)))?;
             if t.confidence < 0.5 {
                 low += 1;
             }
-            tuft::Tuft { id: format!("photo{i}"), pos, flow_deg: 0.0, angles: vec![t.angle_deg_to_freestream as f64] }
+            Some(tuft::Tuft { id: format!("photo{i}"), pos, flow_deg: 0.0, angles: vec![t.angle_deg_to_freestream as f64] })
         })
         .collect();
-    (tufts, low)
+    let missed = found.len() - tufts.len();
+    (tufts, low, missed)
 }
 
 fn tuft_cook(ctx: &CookContext, inputs: &[Option<Data>], p: &Params) -> CookResult<Vec<Data>> {
@@ -418,8 +430,10 @@ fn tuft_cook(ctx: &CookContext, inputs: &[Option<Data>], p: &Params) -> CookResu
             Some(s) => {
                 let bytes = std::fs::read(photo).map_err(|e| ctx.fail(format!("cannot read {}: {e}", photo.display())))?;
                 let img = decode_pnm(&bytes).map_err(|e| ctx.fail(format!("{}: {e}", photo.display())))?;
-                let (tufts, low_confidence) = tufts_from_photo(&img, s, p.str("view_axis")?);
-                if tufts.is_empty() {
+                let (tufts, low_confidence, missed) = tufts_from_photo(&img, s, p.str("view_axis")?);
+                if missed > 0 {
+                    found.notes.push(format!("{missed} photo detections missed the surface and were skipped"));
+                } else if tufts.is_empty() {
                     found.notes.push("no tuft was found in the photograph".to_string());
                 }
                 if low_confidence > 0 {

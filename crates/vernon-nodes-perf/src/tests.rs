@@ -1528,6 +1528,30 @@ fn tuft_photo_is_searched_for_tufts_and_classified_on_the_surface() {
 }
 
 #[test]
+fn tuft_photo_hits_the_visible_triangle_and_skips_background() {
+    // The first line hits both panels and the second is inside the bounds but outside both triangles.
+    let photo = tuft_photo("occlusion", 200, 100, &[(40.0, 50.0, 36.0, 0.0), (160.0, 50.0, 36.0, 0.0)]);
+    let points = vec![
+        DVec3::ZERO, DVec3::new(200.0, 0.0, 0.0), DVec3::new(0.0, 100.0, 0.0),
+        DVec3::new(0.0, 0.0, 100.0), DVec3::new(200.0, 0.0, 300.0), DVec3::new(0.0, 100.0, 100.0),
+    ];
+    for faces in [vec![vec![0, 1, 2], vec![3, 4, 5]], vec![vec![3, 4, 5], vec![0, 1, 2]]] {
+        let surface = Geometry::from_polygons(points.clone(), faces);
+        let out = cook(
+            "perf.tuft_analysis",
+            vec![Some(Data::File(photo.clone())), None, None, Some(Data::geometry(surface))],
+            &[("view_axis", ParamValue::Str("z".into()))],
+        )
+        .unwrap();
+        let g = out[1].as_geometry().unwrap();
+        assert_eq!(g.point_count(), 1);
+        let q = g.points[0];
+        close(q.z, 100.0 + q.x, 1e-9, "visible sloping face");
+        assert!(out[2].as_report().unwrap().notes.iter().any(|(_, s)| s.contains("missed the surface")));
+    }
+}
+
+#[test]
 fn tuft_photo_edge_cases_invent_no_numbers() {
     // a photo without a surface is ignored with a note, and nothing is classified
     let photo = tuft_photo("nosurf", 100, 100, &[(50.0, 50.0, 36.0, 0.0)]);

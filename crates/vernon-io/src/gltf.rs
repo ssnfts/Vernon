@@ -28,7 +28,8 @@
 //!   [`crate::gltf_frame_note`].
 //! - Refused with a clear error: Draco (`KHR_draco_mesh_compression`) and
 //!   meshopt (`EXT_meshopt_compression`, `KHR_meshopt_compression`) compressed
-//!   data, sparse accessors, and accessors without a buffer view.
+//!   data, unsupported required extensions, sparse accessors, and accessors
+//!   without a buffer view.
 //!
 //! Declared counts are never trusted: every accessor is bounds-checked
 //! against its buffer view and buffer before anything is allocated.
@@ -224,9 +225,16 @@ impl<'a> Reader<'a> {
         if !version.starts_with("2.") {
             return Err(format!("glTF version {version} is not supported (only 2.x)"));
         }
-        for ext in arr(doc, "extensionsRequired").iter().filter_map(Value::as_str) {
-            if COMPRESSION_EXTENSIONS.contains(&ext) {
-                return Err(compression_error("the file", ext));
+        // This reader implements core geometry only. Optional extensions may use
+        // the core fallback, but a required extension cannot safely be skipped.
+        if let Some(required) = doc.get("extensionsRequired") {
+            let list = required.as_array().ok_or("extensionsRequired must be an array")?;
+            if let Some(first) = list.first() {
+                let ext = first.as_str().ok_or("required extension names must be strings")?;
+                if COMPRESSION_EXTENSIONS.contains(&ext) {
+                    return Err(compression_error("the file", ext));
+                }
+                return Err(format!("required glTF extension {ext} is not supported"));
             }
         }
         let mut buffers = Vec::new();
@@ -386,29 +394,26 @@ impl<'a> Reader<'a> {
             }
         };
         let mut out = Vec::new();
-        let mut on_path = vec![false; nodes.len()];
-        for r in roots {
-            self.walk(r, DMat4::IDENTITY, &mut on_path, &mut out)?;
+        // A glTF scene is a forest. Traverse in source order without growing the
+        // call stack, and reject cycles and repeated subtrees before expanding them.
+        let mut visited = vec![false; nodes.len()];
+        let mut stack: Vec<_> = roots.into_iter().rev().map(|r| (r, DMat4::IDENTITY)).collect();
+        while let Some((index, parent)) = stack.pop() {
+            let node = nodes.get(index).ok_or(format!("node {index} does not exist"))?;
+            if visited[index] {
+                return Err(format!("node {index} occurs twice in the scene (cycle or multiple parents)"));
+            }
+            visited[index] = true;
+            let world = parent * Self::node_matrix(node).map_err(|m| format!("node {index}: {m}"))?;
+            if let Some(m) = uint(node, "mesh")? {
+                out.push((m, world));
+            }
+            for c in arr(node, "children").iter().rev() {
+                let c = c.as_u64().ok_or(format!("node {index}: child index must be an integer"))? as usize;
+                stack.push((c, world));
+            }
         }
         Ok(out)
-    }
-
-    fn walk(&self, index: usize, parent: DMat4, on_path: &mut [bool], out: &mut Vec<(usize, DMat4)>) -> R<()> {
-        let node = arr(self.doc, "nodes").get(index).ok_or(format!("node {index} does not exist"))?;
-        if on_path[index] {
-            return Err(format!("node {index} is its own ancestor; the node hierarchy has a cycle"));
-        }
-        on_path[index] = true;
-        let world = parent * Self::node_matrix(node).map_err(|m| format!("node {index}: {m}"))?;
-        if let Some(m) = uint(node, "mesh")? {
-            out.push((m, world));
-        }
-        for c in arr(node, "children") {
-            let c = c.as_u64().ok_or(format!("node {index}: child index must be an integer"))? as usize;
-            self.walk(c, world, on_path, out)?;
-        }
-        on_path[index] = false;
-        Ok(())
     }
 
     fn build(&self, axes: GltfAxes) -> R<Geometry> {
@@ -468,7 +473,6 @@ impl<'a> Reader<'a> {
         let n = positions.len();
         let base = geo.points.len();
         let base_u32 = u32::try_from(base + n).map(|_| base as u32).map_err(|_| "too many points".to_string())?;
-        geo.points.extend(positions.iter().map(|p| m.transform_point3(*p)));
 
         let per_vertex = |key: &str| -> R<Option<(Vec<f64>, usize)>> {
             match uint(attrs, key)? {
@@ -501,7 +505,6 @@ impl<'a> Reader<'a> {
             Some(_) => return Err("COLOR_0 must be VEC3 or VEC4".into()),
             None => None,
         };
-        acc.push(normals, uvs, colors);
 
         let indices: Vec<u32> = match uint(prim, "indices")? {
             Some(i) => {
@@ -519,6 +522,19 @@ impl<'a> Reader<'a> {
             None => (0..n as u32).collect(),
         };
         let mode = prim.get("mode").and_then(Value::as_u64).unwrap_or(4);
+        // Bare points have no topology to carry indices. Materialise the
+        // selected vertices and every attribute in the same order, including repeats.
+        if mode == 0 && prim.get("indices").is_some() {
+            if indices.len() > u32::MAX as usize - base {
+                return Err("too many points".into());
+            }
+            let gather = |v: Vec<DVec3>| indices.iter().map(|&i| v[i as usize]).collect();
+            geo.points.extend(indices.iter().map(|&i| m.transform_point3(positions[i as usize])));
+            acc.push(normals.map(gather), uvs.map(gather), colors.map(gather));
+            return Ok(());
+        }
+        geo.points.extend(positions.iter().map(|p| m.transform_point3(*p)));
+        acc.push(normals, uvs, colors);
         let mut tri = |a: u32, b: u32, c: u32, skip_degenerate: bool| {
             if skip_degenerate && (a == b || b == c || a == c) {
                 return;
@@ -900,6 +916,45 @@ pub(crate) mod tests {
         let g = read_bytes(Format::Gltf, &serde_json::to_vec(&doc).unwrap(), &ReadOptions::default()).unwrap();
         assert_eq!((g.point_count(), g.prim_count()), (8, 12));
         assert!(matches!(g.point_attribs.get("Cd"), Some(AttribArray::Vec3(_))));
+    }
+
+    #[test]
+    fn deep_node_chain_preserves_world_transform_without_recursion() {
+        let (mut doc, bin) = split(&cube_glb(true));
+        let mut nodes: Vec<_> = (0..10_000)
+            .map(|i| json!({"children": [i + 1], "translation": [1, 0, 0]}))
+            .collect();
+        nodes.push(json!({"mesh": 0}));
+        doc["nodes"] = Value::Array(nodes);
+        let g = read_bytes(Format::Gltf, &glb(&doc, &bin), &ReadOptions::default()).unwrap();
+        assert_eq!(g.point_count(), 8);
+        assert_eq!(g.bounds().min.x, 10_000_000.0);
+    }
+
+    #[test]
+    fn indexed_points_select_positions_and_colors_in_draw_order() {
+        let (mut doc, bin) = split(&cube_glb(true));
+        doc["meshes"][0]["primitives"][0]["mode"] = json!(0);
+        doc["accessors"][2]["count"] = json!(4); // 0, 3, 2, 0
+        let g = read_bytes(Format::Gltf, &glb(&doc, &bin), &ReadOptions::default()).unwrap();
+        let a = DVec3::new(2000., -4000., 3000.);
+        let b = DVec3::new(2000., -4000., 3500.);
+        let c = DVec3::new(2500., -4000., 3500.);
+        assert_eq!(g.points, [a, b, c, a]);
+        assert_eq!(g.prim_count(), 0);
+        let Some(AttribArray::Vec3(cd)) = g.point_attribs.get("Cd") else { panic!("missing Cd") };
+        assert_eq!(cd.as_slice(), [DVec3::ZERO, DVec3::ZERO, DVec3::X, DVec3::ZERO]);
+    }
+
+    #[test]
+    fn required_instancing_is_refused_but_optional_fallback_is_read() {
+        let (mut doc, bin) = split(&cube_glb(true));
+        doc["extensionsUsed"] = json!(["EXT_mesh_gpu_instancing"]);
+        doc["nodes"][1]["extensions"] = json!({"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": 0}}});
+        assert!(read_bytes(Format::Gltf, &glb(&doc, &bin), &ReadOptions::default()).is_ok());
+        doc["extensionsRequired"] = json!(["EXT_mesh_gpu_instancing"]);
+        let e = read_bytes(Format::Gltf, &glb(&doc, &bin), &ReadOptions::default()).unwrap_err();
+        assert!(e.to_string().contains("EXT_mesh_gpu_instancing"), "{e}");
     }
 
     #[test]
