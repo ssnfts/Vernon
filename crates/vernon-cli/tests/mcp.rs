@@ -20,7 +20,7 @@ struct Client {
 
 impl Client {
     fn new() -> Self {
-        Self { server: McpServer::new(GraphToolHost::new(vernon_cli::registry(), work())), next: 1 }
+        Self { server: McpServer::new(GraphToolHost::trusted(vernon_cli::registry(), work())), next: 1 }
     }
 
     fn request(&mut self, method: &str, params: Value) -> Value {

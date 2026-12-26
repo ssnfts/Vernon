@@ -5,12 +5,13 @@ strength and heat before you bolt it on. One free desktop app, one node
 graph, a pass/fail number at every stage.**
 
 Vernon is an open-source 3D toolkit for the **scan → surface → print →
-simulate** workflow. It has a familiar DCC-style interface (quad viewports,
-command panel, modifier stack) over a procedural node graph. It runs
+simulate** workflow. Its workspace has a left rail, one central viewport
+(Quad is a toggle), an Inspector / AI panel and a guided workflow bar over a
+procedural node graph; the classic layout stays available as a setting. It runs
 offline, is Apache-2.0 licensed for commercial use, and can be driven by a
 local AI agent.
 
-> **Status: pre-alpha.** 207 of 210 nodes run their real algorithm and the
+> **Status: pre-alpha.** 208 of 210 nodes run their real algorithm and the
 > full pipeline cooks on a synthetic part. No binary release exists yet, no
 > real scanned part has been taken through to print, and the CFD stage has no
 > validated result. See [Validation status](#validation-status) and
@@ -78,6 +79,33 @@ cargo run -p vernon-cli -- info clean.icp_align    # one node's ports and parame
 
 In the app the same graph is under **Pipeline > Replace Scene with Demo**.
 
+[examples/mount_strength.vrn](examples/mount_strength.vrn) is a smaller,
+complete structural example: a printed ASA bracket carrying a wing's
+downforce at 200 km/h plus a 4 g bump, solved by the built-in solver to a
+safety factor (about 30 s to cook).
+
+A Windows package (folder, zip and installer, built with
+`scripts/release/package.ps1`) runs without Rust; section 2 of the
+[user guide](docs/guide/README.md) covers installing and uninstalling it.
+
+### Basic use
+
+The [user guide](docs/guide/README.md) walks through the app and three
+tutorials: [scan to print](docs/guide/tutorial-scan-to-print.md),
+[aero check](docs/guide/tutorial-aero-check.md) and
+[mount strength](docs/guide/tutorial-mount-strength.md).
+
+1. Open a scene: **Open the body-kit demo** on the Home page (or **Pipeline >
+   Replace Scene with Demo** in the ☰ menu), or open a `.vrn` file.
+2. Each box is a node. Select one to edit its parameters in the **Inspector**
+   on the right (Ctrl+J shows or hides it). The viewport shows the selected or
+   display node's geometry: keys 1–4 switch shaded, wireframe, colour by
+   attribute and deviation, F frames the selection, Alt+W toggles four views.
+   Ctrl+K searches every command.
+3. Cook the graph. Each node writes a report, and the gate summary lists
+   every metric outside its limit. A failing gate means that step isn't
+   ready for the next.
+
 None of this needs OpenFOAM, CalculiX, COLMAP or a slicer. Nodes that drive
 those programs write complete input files without them and only launch the
 program when you switch **Run** on.
@@ -137,13 +165,13 @@ but not solved); `--ignore-gates` keeps the exit code at 0.
 | 1 Capture (including the AI photo cut-out and body fit) | 24 | 0 |
 | 2 Clean / Align | 26 | 0 |
 | 3 Mesh → Surface | 23 | 0 |
-| 4 Split / Print (including the AI print watchdog) | 26 | 1 |
+| 4 Split / Print (including the AI print watchdog) | 27 | 0 |
 | 5 Airflow (CFD, including the AI aero preview and convergence forecast) | 22 | 2 |
 | 6 Structure (FEA) | 20 | 0 |
 | 7 Solar / Heat | 14 | 0 |
 | 7b Flatten | 6 | 0 |
 | 8 Performance | 19 | 0 |
-| **All** | **207** | **3** |
+| **All** | **208** | **2** |
 
 A *white-box* node has its final ports and parameters but a placeholder
 algorithm; it cooks and says so in a warning. The full catalogue, with what
@@ -242,6 +270,12 @@ at least 12M cells, with a three-grid study and strict convergence.
   [docs/research/wp9-ddes-route-plan.md](docs/research/wp9-ddes-route-plan.md).
 - No failed run has been relabelled and no gate has been loosened. Until
   this finishes, treat every Vernon Cd as unvalidated.
+
+There is also a faster tier for quick design comparisons. It runs on the
+classic slant-body test case, with a half model of about half a million
+cells and runs of under an hour on one workstation. Its accuracy claim is
+still being confirmed by a grid-refinement study. Until that finishes, use
+it to compare designs, not to quote a drag value.
 
 The run commands are in [docs/CFD-RUNBOOK.md](docs/CFD-RUNBOOK.md) and the
 full record of every run, with its numbers, is in
@@ -354,6 +388,7 @@ queued the same way.
 
 | Document | For |
 |---|---|
+| [docs/guide/README.md](docs/guide/README.md) | User guide for first-time users, and three tutorials on the example scenes |
 | [docs/PLAN.md](docs/PLAN.md) | Goal, intended users, the free-software landscape, the local-AI roadmap and the road to a release |
 | [docs/SETUP.md](docs/SETUP.md) | A new Windows PC: toolchain, build, WSL/OpenFOAM, DrivAer data |
 | [docs/NODES.md](docs/NODES.md) | Every node, generated |

@@ -23,8 +23,15 @@ pub struct ToolCall {
 pub enum Message {
     System(String),
     User(String),
-    Assistant { content: String, tool_calls: Vec<ToolCall> },
-    Tool { call_id: String, name: String, content: String },
+    Assistant {
+        content: String,
+        tool_calls: Vec<ToolCall>,
+    },
+    Tool {
+        call_id: String,
+        name: String,
+        content: String,
+    },
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -34,7 +41,18 @@ pub struct ModelReply {
 }
 
 pub trait ChatModel: Send {
-    fn chat(&mut self, messages: &[Message], tools: &[ToolSpec], cancel: &AtomicBool) -> Result<ModelReply, String>;
+    /// Non-network scripted models return None. Network clients expose their
+    /// actual destination on every request for the scope wrapper to verify.
+    fn connection_identity(&self) -> Option<(&str, &str)> {
+        None
+    }
+    fn limit_timeout(&mut self, _remaining: Duration) {}
+    fn chat(
+        &mut self,
+        messages: &[Message],
+        tools: &[ToolSpec],
+        cancel: &AtomicBool,
+    ) -> Result<ModelReply, String>;
 }
 
 /// Connection settings. The key is never serialised or printed.
@@ -94,7 +112,10 @@ impl ClientConfig {
 }
 
 pub fn api_key_from_env(var: &str) -> Option<String> {
-    std::env::var(var).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+    std::env::var(var)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 pub struct OpenAiClient {
@@ -140,43 +161,103 @@ pub fn request_body(model: &str, messages: &[Message], tools: &[ToolSpec]) -> Va
 /// `arguments` given as an object and a missing `content`.
 pub fn parse_reply(v: &Value) -> Result<ModelReply, String> {
     if let Some(err) = v.get("error") {
-        let text = err.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| err.to_string());
+        let text = err
+            .get("message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| err.to_string());
         return Err(format!("model server error: {text}"));
     }
-    let msg = v
-        .pointer("/choices/0/message")
-        .ok_or_else(|| format!("response has no choices[0].message: {}", crate::agent::clip(&v.to_string(), 200)))?;
-    let content = msg.get("content").and_then(Value::as_str).unwrap_or("").to_string();
+    let msg = v.pointer("/choices/0/message").ok_or_else(|| {
+        format!(
+            "response has no choices[0].message: {}",
+            crate::agent::clip(&v.to_string(), 200)
+        )
+    })?;
+    let content = msg
+        .get("content")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let mut tool_calls = Vec::new();
     if let Some(arr) = msg.get("tool_calls").and_then(Value::as_array) {
         for (i, t) in arr.iter().enumerate() {
             let f = t.get("function").unwrap_or(t);
-            let name = f.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+            let name = f
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let arguments = match f.get("arguments") {
                 Some(Value::String(s)) => s.clone(),
                 Some(Value::Null) | None => "{}".to_string(),
                 Some(other) => other.to_string(),
             };
-            let id = t.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("call_{i}"));
-            tool_calls.push(ToolCall { id, name, arguments });
+            let id = t
+                .get("id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("call_{i}"));
+            tool_calls.push(ToolCall {
+                id,
+                name,
+                arguments,
+            });
         }
     }
-    Ok(ModelReply { content, tool_calls })
+    Ok(ModelReply {
+        content,
+        tool_calls,
+    })
 }
 
 impl ChatModel for OpenAiClient {
-    fn chat(&mut self, messages: &[Message], tools: &[ToolSpec], cancel: &AtomicBool) -> Result<ModelReply, String> {
+    fn connection_identity(&self) -> Option<(&str, &str)> {
+        Some((&self.config.base_url, &self.config.model))
+    }
+    fn limit_timeout(&mut self, remaining: Duration) {
+        self.config.timeout = self.config.timeout.min(remaining);
+    }
+    fn chat(
+        &mut self,
+        messages: &[Message],
+        tools: &[ToolSpec],
+        cancel: &AtomicBool,
+    ) -> Result<ModelReply, String> {
+        if self
+            .config
+            .api_key
+            .as_ref()
+            .is_some_and(|key| key.chars().any(char::is_control))
+        {
+            return Err("credential contains invalid control characters".into());
+        }
         let body = request_body(&self.config.model, messages, tools).to_string();
         let mut headers = Vec::new();
         if let Some(k) = &self.config.api_key {
             headers.push(("Authorization".to_string(), format!("Bearer {k}")));
         }
-        let resp = http::post_json(&self.config.endpoint(), &headers, body.as_bytes(), self.config.timeout, Some(cancel))?;
+        let resp = http::post_json(
+            &self.config.endpoint(),
+            &headers,
+            body.as_bytes(),
+            self.config.timeout,
+            Some(cancel),
+        )?;
         let text = String::from_utf8_lossy(&resp.body);
         if !(200..300).contains(&resp.status) {
-            return Err(format!("model server returned HTTP {}: {}", resp.status, crate::agent::clip(&text, 300)));
+            return Err(format!(
+                "model server returned HTTP {}: {}",
+                resp.status,
+                crate::agent::clip(&text, 300)
+            ));
         }
-        let v: Value = serde_json::from_str(&text).map_err(|e| format!("model server sent invalid JSON ({e}): {}", crate::agent::clip(&text, 200)))?;
+        let v: Value = serde_json::from_str(&text).map_err(|e| {
+            format!(
+                "model server sent invalid JSON ({e}): {}",
+                crate::agent::clip(&text, 200)
+            )
+        })?;
         parse_reply(&v)
     }
 }
@@ -190,14 +271,24 @@ pub struct ScriptedModel {
 
 impl ScriptedModel {
     pub fn new(replies: impl IntoIterator<Item = ModelReply>) -> Self {
-        Self { replies: replies.into_iter().collect(), seen: Vec::new() }
+        Self {
+            replies: replies.into_iter().collect(),
+            seen: Vec::new(),
+        }
     }
 }
 
 impl ChatModel for ScriptedModel {
-    fn chat(&mut self, messages: &[Message], _tools: &[ToolSpec], _cancel: &AtomicBool) -> Result<ModelReply, String> {
+    fn chat(
+        &mut self,
+        messages: &[Message],
+        _tools: &[ToolSpec],
+        _cancel: &AtomicBool,
+    ) -> Result<ModelReply, String> {
         self.seen.push(messages.to_vec());
-        self.replies.pop_front().ok_or_else(|| "scripted model ran out of replies".to_string())
+        self.replies
+            .pop_front()
+            .ok_or_else(|| "scripted model ran out of replies".to_string())
     }
 }
 
@@ -221,12 +312,17 @@ mod tests {
 
     #[test]
     fn error_objects_surface() {
-        assert!(parse_reply(&json!({"error": {"message": "no such model"}})).unwrap_err().contains("no such model"));
+        assert!(parse_reply(&json!({"error": {"message": "no such model"}}))
+            .unwrap_err()
+            .contains("no such model"));
     }
 
     #[test]
     fn key_is_hidden_from_debug() {
-        let c = ClientConfig { api_key: Some("sk-secret".into()), ..Default::default() };
+        let c = ClientConfig {
+            api_key: Some("sk-secret".into()),
+            ..Default::default()
+        };
         assert!(!format!("{c:?}").contains("sk-secret"));
     }
 
@@ -243,7 +339,12 @@ mod tests {
                 req.extend_from_slice(&buf[..n]);
             }
             let body = r#"{"choices":[{"message":{"content":"hi"}}]}"#;
-            write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+            write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
             String::from_utf8_lossy(&req).into_owned()
         });
         let mut c = OpenAiClient::new(ClientConfig {
@@ -252,7 +353,9 @@ mod tests {
             api_key: Some("k".into()),
             timeout: Duration::from_secs(5),
         });
-        let r = c.chat(&[Message::User("yo".into())], &[], &AtomicBool::new(false)).unwrap();
+        let r = c
+            .chat(&[Message::User("yo".into())], &[], &AtomicBool::new(false))
+            .unwrap();
         assert_eq!(r.content, "hi");
         let req = t.join().unwrap();
         assert!(req.starts_with("POST /v1/chat/completions"));
@@ -261,7 +364,13 @@ mod tests {
 
     #[test]
     fn https_is_refused_clearly() {
-        let mut c = OpenAiClient::new(ClientConfig { base_url: "https://api.example.com/v1".into(), ..Default::default() });
-        assert!(c.chat(&[], &[], &AtomicBool::new(false)).unwrap_err().contains("gateway"));
+        let mut c = OpenAiClient::new(ClientConfig {
+            base_url: "https://api.example.com/v1".into(),
+            ..Default::default()
+        });
+        assert!(c
+            .chat(&[], &[], &AtomicBool::new(false))
+            .unwrap_err()
+            .contains("gateway"));
     }
 }

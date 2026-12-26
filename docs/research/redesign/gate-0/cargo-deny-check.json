@@ -1,0 +1,8 @@
+{
+  "check": "cargo deny --offline check licenses bans sources",
+  "exit_code": 0,
+  "finished_utc": "2026-11-30T10:02:50.0762852Z",
+  "log": "scratch/continuation/redesign-gate0-cargo-deny.log",
+  "scope": "licences, banned dependencies, allowed sources; not vulnerability advisories",
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7"
+}

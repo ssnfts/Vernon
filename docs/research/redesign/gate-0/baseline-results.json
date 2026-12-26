@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7",
+  "run_id": "redesign-gate0-baseline-20261130-host",
+  "status": "completed",
+  "exit_code": 0,
+  "source_before": "9999c98f3bf8fc5fd62dbc7faa9e45f7cf9e34d8f6519d353248c0f9d5ecc8d3",
+  "source_after": "9999c98f3bf8fc5fd62dbc7faa9e45f7cf9e34d8f6519d353248c0f9d5ecc8d3",
+  "started_utc": "2026-11-30T09:50:27.6835555Z",
+  "finished_utc": "2026-11-30T10:04:34.0032719Z",
+  "steps": [
+    {
+      "name": "build",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 6.0633536
+    },
+    {
+      "name": "tests",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 808.2765431
+    },
+    {
+      "name": "clippy",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 6.2044913
+    },
+    {
+      "name": "demo",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 21.6795798
+    },
+    {
+      "name": "catalogue",
+      "status": "passed",
+      "exit_code": 0,
+      "seconds": 2.1706491
+    }
+  ],
+  "tests": {
+    "passed": 1862,
+    "failed": 0,
+    "ignored": 54,
+    "measured": 0,
+    "filtered_out": 0,
+    "suite_summaries": 54
+  },
+  "demo": {
+    "nodes": 40,
+    "failed": 0,
+    "reports": 36,
+    "unexpected_failing_gates": 0,
+    "expected_failing_gates": 5
+  },
+  "catalogue_matches_committed": true,
+  "log_directory": "scratch/continuation/runs/redesign-gate0-baseline-20261130-host",
+  "catalogue_archive_normalization": "Archived copy has one terminal newline; unchanged raw catalogue stdout and committed docs comparison are authoritative."
+}

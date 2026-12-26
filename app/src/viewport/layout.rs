@@ -1,6 +1,37 @@
 //! Quad viewport layout with splitters and a maximise toggle (spec 2.2, golden 14).
+//!
+//! The workspace shows one view by default ([`Layout::Single`], the active
+//! tile filling the canvas); [`Layout::Quad`] brings back the four views. A
+//! single view is the quad layout with its active tile maximised, so the
+//! splitters, cameras and view history of the hidden tiles are kept.
 
 use eframe::egui::{pos2, vec2, Rect};
+
+/// How the viewport canvas is arranged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Layout {
+    /// The active view fills the canvas.
+    #[default]
+    Single,
+    /// Top, Front, Left and Perspective views with splitters.
+    Quad,
+}
+
+impl Layout {
+    pub fn label(self) -> &'static str {
+        match self {
+            Layout::Single => "Single view",
+            Layout::Quad => "Quad view",
+        }
+    }
+
+    pub fn toggled(self) -> Self {
+        match self {
+            Layout::Single => Layout::Quad,
+            Layout::Quad => Layout::Single,
+        }
+    }
+}
 
 /// Tile index order: Top, Front, Left, Perspective (row-major).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -80,9 +111,25 @@ impl QuadLayout {
         self.maximized = !self.maximized;
     }
 
+    /// Single view while a tile is maximised, quad otherwise.
+    pub fn mode(&self) -> Layout {
+        if self.maximized {
+            Layout::Single
+        } else {
+            Layout::Quad
+        }
+    }
+
+    pub fn set_mode(&mut self, mode: Layout) {
+        self.maximized = mode == Layout::Single;
+    }
+
+    /// Splitters back to the middle; the active tile and the single/quad
+    /// choice stay as they are.
     pub fn reset(&mut self) {
         *self = Self {
             active: self.active,
+            maximized: self.maximized,
             ..Self::default()
         };
     }
@@ -118,6 +165,28 @@ mod tests {
         assert_eq!(max.iter().flatten().count(), 1);
         l.toggle_maximize();
         assert_eq!(l.tiles(area()), tiles);
+    }
+
+    #[test]
+    fn single_view_is_the_active_tile_and_quad_keeps_the_splits() {
+        let mut l = QuadLayout { split: [0.3, 0.6], ..Default::default() };
+        assert_eq!(l.mode(), Layout::Quad);
+        let quad = l.tiles(area());
+        l.set_mode(Layout::Single);
+        assert_eq!(l.mode(), Layout::Single);
+        let single = l.tiles(area());
+        assert_eq!(single[3], Some(area()), "the active (perspective) tile fills the canvas");
+        assert_eq!(single.iter().flatten().count(), 1);
+        assert_eq!(l.splitters(area()), [Rect::NOTHING, Rect::NOTHING], "no splitters to grab");
+        // Reset in single view stays single; back in quad the splits are default.
+        l.reset();
+        assert_eq!(l.mode(), Layout::Single);
+        l.set_mode(Layout::Quad);
+        assert_eq!(l.split, [0.5, 0.5]);
+        l.split = [0.3, 0.6];
+        assert_eq!(l.tiles(area()), quad);
+        assert_eq!(Layout::Single.toggled(), Layout::Quad);
+        assert_eq!(Layout::default(), Layout::Single);
     }
 
     #[test]

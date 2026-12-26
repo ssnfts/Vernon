@@ -1,13 +1,30 @@
 //! The egui shell. `VernonApp` owns the document state and the UI state and
-//! lays out the regions top to bottom, left to right each frame.
+//! lays out the regions top to bottom, left to right each frame: the
+//! aerospace workspace (`shell`) by default, or the classic layout when the
+//! `workspace = legacy` setting asks for it. Both draw the same document.
+//!
+//! Other redesign packages add lines here only when tagged
+//! `// redesign-wire: <package>`.
 
+#[path = "../capabilities.rs"] pub mod capabilities; // redesign-wire: F
+#[path = "../workflow/mod.rs"] pub mod workflow; // redesign-wire: F
+pub mod wizard; // redesign-wire: F
+pub mod settings; // redesign-wire: F
+pub mod onboarding; // redesign-wire: F
+pub mod dropin; // redesign-wire: F
 mod agent_chat;
+pub mod components; // redesign-wire: A
+pub mod jobs; // redesign-wire: D
+mod ai; // redesign-wire: E
 mod bottom;
+mod compare; // redesign-wire: C
+mod export; // redesign-wire: C
 mod explorer;
 pub mod icons;
 mod node_editor;
 mod panel;
 mod params;
+pub mod shell;
 mod top;
 mod viewports;
 mod windows;
@@ -68,6 +85,18 @@ impl PanelTab {
         PanelTab::Utilities,
     ];
 
+    /// Sub-tab names in the aerospace Inspector.
+    pub fn shell_label(self) -> &'static str {
+        match self {
+            PanelTab::Create => "Add",
+            PanelTab::Modify => "Properties",
+            PanelTab::Hierarchy => "Hierarchy",
+            PanelTab::Motion => "Study",
+            PanelTab::Display => "Display",
+            PanelTab::Utilities => "Utilities",
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             PanelTab::Create => "Create",
@@ -115,6 +144,7 @@ pub struct Windows {
 }
 
 pub struct VernonApp {
+    pub guided: workflow::GuidedState, // redesign-wire: F
     pub st: AppState,
     pub vp: viewports::Viewports,
     pub backend: Box<dyn ViewportBackend>,
@@ -165,6 +195,8 @@ pub struct VernonApp {
     /// X: the explorer's find box takes the keyboard on its next draw.
     pub focus_explorer_filter: bool,
     pub agent: agent_chat::AgentChat,
+    /// Aerospace shell state (routes, panels, command palette).
+    pub shell: shell::ShellState,
     /// A paste was requested from the system; its text arrives next frame.
     paste_requested: bool,
     /// A just-imported object whose size or error is reported once it cooks.
@@ -179,6 +211,10 @@ impl VernonApp {
         crate::theme::apply(&cc.egui_ctx);
         let mut st = AppState::new(build_registry());
         for warning in hotkeys::load_user_keymap() {
+            st.error_text(warning);
+        }
+        let (workspace, ws_warnings) = shell::prefs::load();
+        for warning in ws_warnings {
             st.error_text(warning);
         }
         st.info_text("Vernon ready. Use the start panel: Open the demo, or Import a mesh or scan (File > Import Mesh).");
@@ -249,6 +285,11 @@ impl VernonApp {
             tool_paths: Default::default(),
             focus_explorer_filter: false,
             agent: agent_chat::AgentChat::new(),
+            shell: shell::ShellState {
+                workspace,
+                ..Default::default()
+            },
+            guided: settings::initialize(cc), // redesign-wire: F
             paste_requested: false,
             pending_import: None,
         }
@@ -485,6 +526,9 @@ impl VernonApp {
     }
 
     pub fn do_action(&mut self, a: Action, ctx: &egui::Context) {
+        if shell::shell_action(self, a) {
+            return;
+        }
         let now = ctx.input(|i| i.time);
         let active = self.vp.layout.active;
         match a {
@@ -593,10 +637,13 @@ impl VernonApp {
                 ctx.request_repaint();
             }
             Action::FindInExplorer => self.focus_explorer_filter = true,
+            a @ (Action::ShadeShaded | Action::ShadeWire | Action::ShadeColor | Action::ShadeDiagnostic | Action::FrameSelection) => viewports::view_action(self, a), // redesign-wire: C
             Action::ToggleGeometry => {
                 let (n, hidden) = self.st.toggle_geometry_hidden();
                 self.st.info_text(format!("{n} geometry object(s) {}", if hidden { "hidden" } else { "shown" }));
             }
+            // Handled by `shell::shell_action` above.
+            Action::CommandPalette | Action::ToggleRightPanel | Action::ExpandWorkspace => {}
         }
     }
 
@@ -654,7 +701,13 @@ impl VernonApp {
                 .collect()
         });
         for chord in presses {
-            if let Some(a) = hotkeys::lookup(chord) {
+            if let Some(a) = hotkeys::lookup(chord).filter(|a| shell::accepts(self, ctx, *a)) {
+                if a == Action::ExpandWorkspace {
+                    // Taken here, so it does not also move keyboard focus.
+                    ctx.input_mut(|i| {
+                        i.events.retain(|e| !matches!(e, Event::Key { key, pressed: true, .. } if *key == chord.key))
+                    });
+                }
                 match (a, clipboard.take()) {
                     (Action::Paste, Some(text)) => self.paste_nodes(&text),
                     (_, text) => {
@@ -767,18 +820,28 @@ impl eframe::App for VernonApp {
         }
         self.backend.begin_frame(frame);
 
-        top::menu_bar(self, ctx);
-        top::toolbar(self, ctx);
-        top::ribbon(self, ctx);
-        bottom::status_bar(self, ctx);
-        bottom::track_bar(self, ctx);
-        bottom::time_slider(self, ctx);
-        explorer::show(self, ctx);
-        agent_chat::show(self, ctx);
-        panel::show(self, ctx);
-        viewports::show(self, ctx);
-        node_editor::show(self, ctx);
+        match self.shell.workspace {
+            shell::Workspace::Aerospace => shell::draw(self, ctx),
+            shell::Workspace::Legacy => {
+                top::menu_bar(self, ctx);
+                top::toolbar(self, ctx);
+                top::ribbon(self, ctx);
+                bottom::status_bar(self, ctx);
+                bottom::track_bar(self, ctx);
+                bottom::time_slider(self, ctx);
+                explorer::show(self, ctx);
+                agent_chat::show(self, ctx);
+                panel::show(self, ctx);
+                viewports::show(self, ctx);
+                node_editor::show(self, ctx);
+            }
+        }
+        compare::show(self, ctx); // redesign-wire: C
+        export::show(self, ctx); // redesign-wire: C
+        shell::palette_window(self, ctx);
+        // Dialogs last, above everything else.
         windows::show(self, ctx);
+        jobs::show(self, ctx); // redesign-wire: D
         bottom::typein_window(self, ctx);
         // Edits made while drawing start cooking now; keep repainting while
         // a cook runs so its results appear when it ends.
@@ -788,6 +851,7 @@ impl eframe::App for VernonApp {
             // Held-back writes and changed input files need a frame too.
             ctx.request_repaint_after(self.st.wake_after());
         }
+        wizard::frame(self, ctx); // redesign-wire: F
         self.update_title(ctx);
     }
 }

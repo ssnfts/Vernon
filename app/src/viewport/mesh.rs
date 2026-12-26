@@ -99,6 +99,15 @@ pub fn ramp(t: f64) -> [u8; 3] {
     [0, 1, 2].map(|c| (a[c] + (b[c] - a[c]) * f).round() as u8)
 }
 
+/// True when `geo` has the attribute `color_by` reads, one value per point
+/// or per primitive (what [`build`] needs to colour by it). Always true for
+/// [`ColorBy::Object`].
+pub fn carries(geo: &Geometry, color_by: ColorBy) -> bool {
+    let Some(name) = color_by.attrib() else { return true };
+    geo.point_attribs.get(name).is_some_and(|a| a.len() == geo.points.len())
+        || geo.prim_attribs.get(name).is_some_and(|a| a.len() == geo.prims.len())
+}
+
 enum Source<'a> {
     Point(&'a AttribArray),
     Prim(&'a AttribArray),
@@ -407,6 +416,18 @@ mod tests {
         assert!((t - 10.0).abs() < 1e-12 && (u - 0.25).abs() < 1e-12 && (v - 0.25).abs() < 1e-12);
         let o = DVec3::new(0.8, 0.8, 10.0);
         assert!(ray_triangle(o, d, DVec3::ZERO, DVec3::X, DVec3::Y).is_none());
+    }
+
+    #[test]
+    fn carries_needs_one_value_per_point_or_prim() {
+        let mut g = Geometry::make_box(DVec3::splat(10.0));
+        assert!(carries(&g, ColorBy::Object));
+        assert!(!carries(&g, ColorBy::Dist));
+        g.point_attribs.set("dist", AttribArray::Float(vec![0.0; g.points.len()]));
+        assert!(carries(&g, ColorBy::Dist));
+        assert!(!carries(&g, ColorBy::TempC));
+        g.prim_attribs.set("temp_c", AttribArray::Float(vec![20.0; g.prims.len() + 1]));
+        assert!(!carries(&g, ColorBy::TempC), "a wrong length is not used for colour");
     }
 
     #[test]

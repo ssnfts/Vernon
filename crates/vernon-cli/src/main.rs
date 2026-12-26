@@ -79,7 +79,7 @@ fn run(args: Vec<String>) -> Result<ExitCode> {
             }
             let work = work.unwrap_or_else(|| PathBuf::from("vernon-agent"));
             eprintln!("vernon mcp: work folder {}", work.display());
-            let host = vernon_agent_tools::GraphToolHost::new(reg, work);
+            let host = vernon_agent_tools::GraphToolHost::trusted(reg, work);
             let stdin = std::io::stdin();
             vernon_cli::mcp::serve(host, stdin.lock(), std::io::stdout().lock())?;
             Ok(ExitCode::SUCCESS)

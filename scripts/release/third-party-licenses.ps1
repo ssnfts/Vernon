@@ -46,6 +46,37 @@ $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('this workspace link the crates below; their licence texts follow. The fonts')
 [void]$sb.AppendLine('embedded by the user interface come from `epaint_default_fonts` (OFL-1.1,')
 [void]$sb.AppendLine('Ubuntu Font Licence 1.0 and the MIT-licensed emoji icon font).')
+[void]$sb.AppendLine('The interface also embeds three unmodified OFL-1.1 fonts from')
+[void]$sb.AppendLine('`app/assets/fonts/` (provenance and SHA-256 in that folder''s `README.md`).')
+[void]$sb.AppendLine('')
+# Fonts bundled from app/assets/fonts: name, font file, licence file beside it.
+$fontDir = Join-Path $root 'app/assets/fonts'
+$bundled = @(
+    @('Space Grotesk', 'SpaceGrotesk-wght.ttf', 'OFL-SpaceGrotesk.txt'),
+    @('Inter', 'Inter-opsz-wght.ttf', 'OFL-Inter.txt'),
+    @('IBM Plex Mono', 'IBMPlexMono-Regular.ttf', 'OFL-IBMPlexMono.txt')
+)
+$fontReadme = [IO.File]::ReadAllText((Join-Path $fontDir 'README.md'))
+if ($fontReadme -notmatch 'commit `([0-9a-f]{40})`') { throw 'app/assets/fonts/README.md names no source commit' }
+[void]$sb.AppendLine('## Bundled fonts')
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine("Source: https://github.com/google/fonts (``ofl/``), commit ``$($Matches[1])``.")
+[void]$sb.AppendLine('')
+[void]$sb.AppendLine('| Font | File | Licence |')
+[void]$sb.AppendLine('|---|---|---|')
+foreach ($b in $bundled) {
+    if (-not (Test-Path (Join-Path $fontDir $b[1]))) { throw "missing font $($b[1])" }
+    [void]$sb.AppendLine("| $($b[0]) | ``app/assets/fonts/$($b[1])`` | OFL-1.1 |")
+}
+foreach ($b in $bundled) {
+    $text = ([IO.File]::ReadAllText((Join-Path $fontDir $b[2]))) -replace "`r`n", "`n"
+    [void]$sb.AppendLine('')
+    [void]$sb.AppendLine("### $($b[0]) (``$($b[2])``)")
+    [void]$sb.AppendLine('')
+    [void]$sb.AppendLine('```')
+    [void]$sb.AppendLine($text.TrimEnd())
+    [void]$sb.AppendLine('```')
+}
 [void]$sb.AppendLine('')
 [void]$sb.AppendLine('## Crates')
 [void]$sb.AppendLine('')

@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "base_commit": "1365ebcd5784fe6852a292866cda5a41458ba0e7",
+  "source_fingerprint": "9999c98f3bf8fc5fd62dbc7faa9e45f7cf9e34d8f6519d353248c0f9d5ecc8d3",
+  "captured_utc": "2026-11-30T10:00:24.3935397Z",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)\nbinary: rustc\ncommit-hash: 58cf8f9c35b355199727627d07ae34a4e2846d67\ncommit-date: 2026-10-13\nhost: x86_64-pc-windows-gnu\nrelease: 1.99.1\nLLVM version: 23.1.1",
+  "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+  "os": {
+    "Caption": "Microsoft Windows 11 Home",
+    "Version": "10.0.26300",
+    "BuildNumber": "26300"
+  },
+  "cpu": {
+    "Name": "13th Gen Intel(R) Core(TM) i9-13900HX",
+    "NumberOfCores": 24,
+    "NumberOfLogicalProcessors": 32
+  },
+  "ram_bytes": 34158272512,
+  "gpu": {
+    "Name": "NVIDIA GeForce RTX 4090 Laptop GPU",
+    "DriverVersion": "32.0.16.1742"
+  },
+  "cargo_lock_sha256": "f39d32ff1f30789ec954cea0c0842760e59b2edb5b5b796b91645721c324811f",
+  "build_profile": "dev / unoptimized own crates, workspace dependency opt-level=2",
+  "power_and_thermal_state": "not controlled; exploratory samples only",
+  "ui_frame_time_instrumentation": "absent in baseline"
+}

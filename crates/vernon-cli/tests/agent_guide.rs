@@ -41,7 +41,7 @@ fn work() -> PathBuf {
 #[test]
 fn every_recipe_replays_against_the_real_registry() {
     for r in RECIPES {
-        let mut host = GraphToolHost::new(vernon_cli::registry(), work());
+        let mut host = GraphToolHost::trusted(vernon_cli::registry(), work());
         for (tool, args) in recipe_calls(r).unwrap() {
             host.call(tool, args.clone()).unwrap_or_else(|e| panic!("recipe '{}': {tool} {args} failed: {e}", r.title));
         }
@@ -52,7 +52,7 @@ fn every_recipe_replays_against_the_real_registry() {
 fn the_cheap_recipes_cook() {
     for (title, last) in [("Scan, align, deviation", "gate"), ("Clean a mesh", "dec"), ("Split for the print bed", "fit")] {
         let r = RECIPES.iter().find(|r| r.title == title).unwrap();
-        let mut host = GraphToolHost::new(vernon_cli::registry(), work());
+        let mut host = GraphToolHost::trusted(vernon_cli::registry(), work());
         for (tool, args) in recipe_calls(r).unwrap() {
             host.call(tool, args).unwrap();
         }
