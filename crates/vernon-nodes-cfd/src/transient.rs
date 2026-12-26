@@ -228,7 +228,9 @@ pub fn assess(time: &[f64], value: &[f64], switch_time_s: f64, p: &TransientPara
     let end = time.last().copied().unwrap_or(start);
     let first = time.partition_point(|t| *t < start);
     let (t, v) = (&time[first..], &value[first..]);
-    let mut r = empty_report(start, end.max(start), p.ctu_s, t.len());
+    // The scheduled wash-out can end long before recording begins, especially after a restart.
+    let observed_start = t.first().copied().unwrap_or(start);
+    let mut r = empty_report(observed_start, end.max(start), p.ctu_s, t.len());
     let mut reasons = Vec::new();
     // A rounding allowance of one millionth of a convective unit (solver
     // times are written to a fixed precision), matched in
@@ -348,7 +350,7 @@ pub fn next_segment_end_s(report: &TransientReport, switch_time_s: f64, p: &Tran
     if report.verdict != Verdict::Continue {
         return None;
     }
-    let start = switch_time_s + p.washout_ctu * p.ctu_s;
+    let start = report.window_start_s.max(switch_time_s + p.washout_ctu * p.ctu_s);
     let next_ctu = if report.averaged_ctu + BOUNDARY_CTU < p.min_average_ctu {
         p.min_average_ctu
     } else {
@@ -717,6 +719,20 @@ mod tests {
     }
 
     #[test]
+    fn late_recording_requires_a_full_observed_window() {
+        let p = TransientParams::fast_tier(1.0);
+        let t: Vec<_> = (785..=800).map(|i| i as f64 / 100.0).collect();
+        let r = assess(&t, &[0.3; 16], 0.0, &p).unwrap();
+        assert_eq!(r.verdict, Verdict::Continue);
+        assert_eq!(r.window_start_s, 7.85);
+        assert!((r.averaged_ctu - 0.15).abs() < 1e-12);
+        let next = next_segment_end_s(&r, 0.0, &p).unwrap();
+        assert!((next - 13.85).abs() < 1e-12);
+        let full: Vec<_> = (785..=1385).map(|i| i as f64 / 100.0).collect();
+        assert_eq!(assess(&full, &[0.3; 601], 0.0, &p).unwrap().verdict, Verdict::Pass);
+    }
+
+    #[test]
     fn transient_stationary_window_passes_at_six_ctu() {
         let (t, v) = stationary(8.0, 7);
         let p = TransientParams::v2(CTU);
@@ -772,8 +788,8 @@ mod tests {
         // check this way and was assessed at 7 instead.
         let p = TransientParams::fast_tier(0.0261);
         let start = 0.5481_f64;
-        let n = 600;
-        let t: Vec<f64> = (1..=n).map(|i| start + i as f64 * 0.000261).collect();
+        let n = 601;
+        let t: Vec<f64> = (0..n).map(|i| start + i as f64 * 0.000261).collect();
         let v: Vec<f64> = noise(n, 3).iter().map(|e| 0.30 + 0.001 * e).collect();
         let switch = start - p.washout_ctu * p.ctu_s;
         let r = assess(&t, &v, switch, &p).unwrap();
@@ -860,14 +876,14 @@ mod tests {
         assert!(t[0] > resume && t.len() == v.len());
         assert_eq!(t.len(), t_all.len() - (14.0 * 200.0) as usize);
         let r = assess(t, v, c.assess_switch_s, &p).unwrap();
-        assert!((r.window_start_s - resume).abs() < 1e-12, "{}", r.window_start_s);
+        assert_eq!(r.window_start_s, t[0]);
         assert!((r.averaged_ctu - 7.0).abs() < 0.02, "{}", r.averaged_ctu);
         assert_eq!(r.samples, t.len(), "every own sample counts, none of the seed's");
-        // Segment ends keep the check grid of this run's window.
+        // The check grid starts at the first post-restart sample.
         let mut short = r.clone();
         short.verdict = Verdict::Continue;
         short.averaged_ctu = 3.0;
-        assert!((next_segment_end_s(&short, c.assess_switch_s, &p).unwrap() - 20.0 * CTU).abs() < 1e-12);
+        assert!((next_segment_end_s(&short, c.assess_switch_s, &p).unwrap() - (t[0] + 6.0 * CTU)).abs() < 1e-12);
         // A seed short of the wash-out (1.5 CTU) finishes it first.
         let early = Continuation::resume(0.0, 1.5 * CTU, &p).unwrap();
         assert!(!early.washout_done_by_seed);
